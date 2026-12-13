@@ -553,7 +553,7 @@ async function solve(env, user, data) {
     Array.isArray(images) && images.length <= 14 && images.every(s => typeof s === 'string' && s.length <= 4000000 &&
       /^data:image\/(png|jpeg|webp);base64,/.test(s)), 400, '模型请求格式不正确。');
   const tier = tierOf(user);
-  const plan = tier ? TIERS[tier] : isWhitelisted(env, user) ? {hour: 0, day: WHITELIST_DAY} : {hour: 0, day: 0};
+  const plan = tier ? TIERS[tier] : coinTotal(user) >= 1 ? {hour: 0, day: 0} : isWhitelisted(env, user) ? {hour: 0, day: WHITELIST_DAY} : {hour: 0, day: 0};
   if (plan.hour) await limit(env, 'modelhour:' + user.id, plan.hour, 3600000);
   if (plan.day) await limit(env, 'modelday:' + user.id, plan.day, 86400000);
   await limit(env, 'modelall', setting(env, 'GLOBAL_DAILY_CAP', 5000), 86400000);
@@ -590,7 +590,7 @@ async function streamSolve(env, user, request) {
     Array.isArray(images) && images.length <= 14 && images.every(s => typeof s === 'string' && s.length <= 4000000 &&
       /^data:image\/(png|jpeg|webp);base64,/.test(s)), 400, '模型请求格式不正确。');
   const tier = tierOf(user);
-  const plan = tier ? TIERS[tier] : isWhitelisted(env, user) ? {hour: 0, day: WHITELIST_DAY} : {hour: 0, day: 0};
+  const plan = tier ? TIERS[tier] : coinTotal(user) >= 1 ? {hour: 0, day: 0} : isWhitelisted(env, user) ? {hour: 0, day: WHITELIST_DAY} : {hour: 0, day: 0};
   if (plan.hour) await limit(env, 'modelhour:' + user.id, plan.hour, 3600000);
   if (plan.day) await limit(env, 'modelday:' + user.id, plan.day, 86400000);
   await limit(env, 'modelall', setting(env, 'GLOBAL_DAILY_CAP', 5000), 86400000);
