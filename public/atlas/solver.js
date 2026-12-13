@@ -33,9 +33,9 @@ async function askOpenAI({key, model, task, text, images, onUsage}) {
   return parseStructured(task, raw);
 }
 
-async function askDeepSeek({key, model, task, text, images, onUsage}) {
+async function askDeepSeek({key, model, task, text, images, maxTokens, onUsage}) {
   const content = [{type: 'text', text: '请按 JSON 格式返回所需内容。\n' + text}, ...images.map(image_url => ({type: 'image_url', image_url: {url: image_url}}))];
-  const {response, data} = await post('https://api.deepseek.com/chat/completions', {method: 'POST', headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key}, body: JSON.stringify({model: model || 'deepseek-flash', messages: [{role: 'system', content: task === 'read' ? readInstructions : solveInstructions}, {role: 'user', content}], response_format: {type: 'json_object'}, max_tokens: 14000, stream: false})});
+  const {response, data} = await post('https://api.deepseek.com/chat/completions', {method: 'POST', headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key}, body: JSON.stringify({model: model || 'deepseek-flash', messages: [{role: 'system', content: task === 'read' ? readInstructions : solveInstructions}, {role: 'user', content}], response_format: {type: 'json_object'}, max_tokens: maxTokens || 30000, stream: false})});
   onUsage && onUsage({in: Number((data.usage && data.usage.prompt_tokens) || 0), out: Number((data.usage && data.usage.completion_tokens) || 0)});
   const code = data.error?.code || '';
   if (code === 'insufficient_balance' || response.status === 402) throw Error('API 余额不足，请检查 DeepSeek 平台账户。');
@@ -46,20 +46,20 @@ async function askDeepSeek({key, model, task, text, images, onUsage}) {
   return parseStructured(task, raw);
 }
 
-export function deepseekBody({model, task, text, images = [], stream = false}) {
+export function deepseekBody({model, task, text, images = [], stream = false, maxTokens = 30000}) {
   const content = [{type: 'text', text: '请按 JSON 格式返回所需内容。\n' + text}, ...images.map(image_url => ({type: 'image_url', image_url: {url: image_url}}))];
   return {
     model: model || 'deepseek-flash',
     messages: [{role: 'system', content: task === 'read' ? readInstructions : solveInstructions}, {role: 'user', content}],
     response_format: {type: 'json_object'},
-    max_tokens: 14000,
+    max_tokens: maxTokens,
     stream,
     ...(stream ? {stream_options: {include_usage: true}} : {})
   };
 }
 
-export async function askModel({provider = 'openai', key, model, task, text, images = [], onUsage}) {
-  return provider === 'deepseek' ? askDeepSeek({key, model, task, text, images, onUsage}) : askOpenAI({key, model, task, text, images, onUsage});
+export async function askModel({provider = 'openai', key, model, task, text, images = [], maxTokens, onUsage}) {
+  return provider === 'deepseek' ? askDeepSeek({key, model, task, text, images, maxTokens, onUsage}) : askOpenAI({key, model, task, text, images, onUsage});
 }
 const normalize=s=>s.normalize('NFKC').replace(/[\s$。，,.;：:]/g,'').replace(/^(?:第?\d+[题、)．.]?)/,'');
 export function knownSolution(q,examples,previousStatement=()=> '') {
