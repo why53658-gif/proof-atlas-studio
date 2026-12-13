@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>后台管理 · 几何手札</title>
+  <link rel="icon" href="/favicon.svg">
+  <link rel="stylesheet" href="/admin.css">
+  <script type="module" src="/admin.js"></script>
+</head>
+<body>
+<header>
+  <div class="brand"><img width="34" height="34" src="/favicon.svg" alt=""><div><b>几何手札</b><small>后台管理</small></div></div>
+  <nav><a href="/studio">返回题库</a></nav>
+</header>
+<main>
+  <section class="stats" id="stats" aria-live="polite"></section>
+  <section class="panel">
+    <div class="panelHead"><h2>账号</h2><button class="btn primary" id="openCreate">新建账号</button></div>
+    <div class="tableWrap">
+      <table>
+        <thead><tr><th>邮箱</th><th>注册时间</th><th>最近登录</th><th>题目</th><th>原件</th><th>手札币（本金 / 赠送）</th><th>状态</th><th><span class="sr">操作</span></th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <p class="hint" id="hint">停用会立刻踢下线；重置密码后需要把新密码线下告诉对方。</p>
+  </section>
+</main>
+<dialog id="create">
+  <form method="dialog" id="createForm">
+    <h2>新建账号</h2>
+    <label>邮箱<input type="email" id="newEmail" required maxlength="254" placeholder="name@example.com" autocomplete="off"></label>
+    <label>初始密码<input type="password" id="newPassword" required minlength="12" maxlength="256" autocomplete="new-password" placeholder="至少 12 位"></label>
+    <div class="actions"><button type="button" class="btn" id="cancelCreate">取消</button><button type="submit" class="btn primary" id="submitCreate">创建</button></div>
+    <p class="hint" id="createHint"></p>
+  </form>
+</dialog>
+<div id="toast" role="status"></div>
+</body>
+</html>

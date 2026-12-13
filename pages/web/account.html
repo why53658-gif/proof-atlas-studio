@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>登录 · 几何手札</title>
+  <link rel="icon" href="/favicon.svg">
+  <link rel="stylesheet" href="/account.css">
+  <script type="module" src="/account.js"></script>
+</head>
+<body>
+<main>
+  <section class="plate" aria-label="几何手札">
+    <div class="logo"><img width="42" height="42" src="/favicon.svg" alt=""><div>几何手札<small>PROOF ATLAS</small></div></div>
+    <svg viewBox="0 0 420 382" role="img" aria-label="圆内接四边形与两条对角线">
+      <defs><pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M0 0H24M0 0V24" stroke="#c3dbff" stroke-opacity=".14" fill="none"/></pattern></defs>
+      <rect width="420" height="382" fill="url(#grid)"/>
+      <g fill="none" stroke-width="1.5">
+        <circle cx="210" cy="195" r="150" stroke="#92b9e7"/>
+        <path d="M90 105 L300 75 L354 237 L120 315Z" fill="#a7c9fb" fill-opacity=".08" stroke="#e6f1ff"/>
+        <path d="M90 105L354 237M300 75L120 315" stroke="#f8c789" stroke-width="2"/>
+        <path d="M123 100 A34 34 0 0 1 120 120M114 273A42 42 0 0 1 145 281" stroke="#f8c789"/>
+      </g>
+      <g fill="#fff"><circle cx="90" cy="105" r="4"/><circle cx="300" cy="75" r="4"/><circle cx="354" cy="237" r="4"/><circle cx="120" cy="315" r="4"/></g>
+      <g font-family="Georgia, serif" font-style="italic" font-size="22" fill="#fff"><text x="67" y="99">A</text><text x="308" y="64">B</text><text x="365" y="251">C</text><text x="100" y="337">D</text></g>
+    </svg>
+    <div class="theorem"><span>托勒密定理</span><p>AC · BD = AB · CD + AD · BC</p></div>
+  </section>
+  <section class="entry">
+    <div>
+      <h1 id="title">登录题库</h1>
+      <p id="hint"></p>
+      <form method="post" id="form" novalidate>
+        <label id="emailField">邮箱地址<input type="email" autocomplete="username" maxlength="254" id="email" required placeholder="name@example.com"></label>
+        <label id="passwordField">密码<input type="password" autocomplete="current-password" maxlength="256" id="password" required placeholder="请输入密码"></label>
+        <label id="confirmField" hidden>确认密码<input type="password" autocomplete="new-password" maxlength="256" id="confirm" placeholder="请再输入一次密码"></label>
+        <label id="inviteField" hidden>邀请码<input type="text" id="invite" maxlength="64" placeholder="站点设置的邀请码"></label>
+        <a id="forgot" href="#forgot">忘记密码？</a>
+        <div id="message" role="status" aria-live="polite"></div>
+        <button id="submit">登录</button>
+      </form>
+      <p id="switch"></p>
+      <noscript>请启用 JavaScript 后使用题库。</noscript>
+    </div>
+  </section>
+</main>
+</body>
+</html>

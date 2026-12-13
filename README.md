@@ -1,6 +1,8 @@
 # 几何手札 · Proof Atlas Studio
 
-一个可以自己部署的中文竞赛数学题库。导入 PDF 或 Word，校对题目与插图，编写分步证明，按专题练习并安排复习。支持导出 Markdown 和含可编辑公式的 Word 文档。
+一个可以自己部署的中文竞赛数学题库。导入 PDF、Word 或题目截图，校对题目与插图，编写分步证明，按专题练习并安排复习。支持导出 Markdown 和含可编辑公式的 Word 文档。
+
+> 截图导入：在「导入题目」里可一次选多张 PNG/JPG/WebP（或直接拖入），浏览器会把它们按页合成一份 PDF 作为原件保存，再走原有的逐页识别与拆题流程。合成全程在本地完成，不额外上传图片。
 
 ![几何手札独立版邮箱登录页面](docs/login.png)
 
@@ -47,7 +49,7 @@ chmod 600 .env
 | `RESEND_API_KEY` | Resend 发信密钥，仅在服务器端使用 |
 | `MAIL_FROM` | 已验证的发信地址，例如 `noreply@math.example.org` |
 | `TRUST_PROXY` | 缺省为 0。仅在服务只能通过可信代理访问、代理覆盖 `X-Real-IP` 时设为 1，按访客 IP 限流 |
-| `OPENAI_API_KEY`、`OPENAI_MODEL`、`MODEL_USERS` | 选填。配置模型密钥并把获准邮箱填入英文逗号分隔的名单，才会开放模型调用。默认模型为 `gpt-5.4` |
+| `OPENAI_API_KEY`、`OPENAI_MODEL`、`DEEPSEEK_API_KEY`、`DEEPSEEK_MODEL`、`MODEL_USERS` | 选填。配置模型密钥并把获准邮箱填入英文逗号分隔的名单，才会开放模型调用。OpenAI 默认 `gpt-5.4`，DeepSeek 默认 `deepseek-flash`（支持图片），两个 Key 都配时优先 DeepSeek |
 
 ```sh
 docker compose up -d --build
@@ -75,7 +77,7 @@ math.example.org {
 - 保存时写入服务器，页面重新可见时和前台每 30 秒检查更新。编辑、导入和练习期间会暂缓刷新。两台设备改动同一题时，后提交的一方会收到冲突提示。先复制编辑文字，再刷新合并。断网时没有离线写入队列。
 - 注册和重置链接有效期 20 分钟，只能使用一次。密码使用 scrypt 加盐哈希，生产会话使用 Secure、HttpOnly 和 SameSite Cookie，有效期 7 天。重置密码后所有设备需重新登录。
 - 独立版适用于单机、小规模使用。SQLite 在同一持久卷内保存账号、题目和文件。每个账号题目文本上限 16 MiB、原件合计 250 MiB，单份原件上限 25 MiB。按单实例运行，定期检查磁盘用量。不要让多个实例共享同一个 SQLite 文件。
-- 发信服务处理邮箱和验证邮件。仅启用模型并使用扫描识别或模型解题时，相关页面、题面和图像才会送往 OpenAI。默认关闭模型服务。日常编辑、文本拆题、练习和导出无需模型密钥。
+- 发信服务处理邮箱和验证邮件。仅启用模型并使用扫描识别或模型解题时，相关页面、题面和图像才会送往所配置的模型服务（OpenAI 或 DeepSeek）。默认关闭模型服务。日常编辑、文本拆题、练习和导出无需模型密钥。
 
 ## 备份和恢复
 
@@ -93,3 +95,8 @@ math.example.org {
 ## 许可与第三方组件
 
 第三方代码、字体和字符映射表保留各自的许可证，见 [第三方声明](THIRD_PARTY.md)。请勿在公开议题或提交中粘贴私人题库、邮件验证链接、密钥或数据库快照。
+
+---
+
+> 国内直连部署（Cloudflare Pages + D1 + KV）：见 [docs/pages-deploy.md](docs/pages-deploy.md)。线上地址 <https://proof-atlas-studio.pages.dev>。
+
