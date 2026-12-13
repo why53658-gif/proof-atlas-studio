@@ -190,3 +190,8 @@ dialog::backdrop{background:#121f35a6}
 .accountBtn:hover{background:#dae7fb}
 .accountEmail{overflow-wrap:anywhere;font-weight:650}
 @media(max-width:515px){.accountBtn{padding:9px}.accountBtn span{display:none}}
+
+.dropZone .pasteHint{margin:14px 0 0;font-size:.9rem;color:var(--muted)}
+.filePick input{height:100%}
+.pictureReview{max-width:980px;margin:14px 0;padding:10px;background:#fff;border:1px solid var(--line);border-radius:10px;text-align:center;color:var(--muted)}
+.pictureReview img{display:block;margin:auto;max-width:100%;max-height:65vh;object-fit:contain}

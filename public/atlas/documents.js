@@ -66,10 +66,34 @@ async function docSections(bytes){
   }
   push();return sections;
 }
+// Cloud downloads may have no MIME type or original file extension.
+function pictureType(bytes){
+  const head=String.fromCharCode(...bytes.subarray(0,12));
+  if(head.startsWith('\xff\xd8\xff'))return 'image/jpeg';
+  if(head.startsWith('\x89PNG\r\n\x1a\n'))return 'image/png';
+  if(head.startsWith('RIFF')&&head.slice(8,12)==='WEBP')return 'image/webp';
+  return '';
+}
 export async function extractFile(file,{onProgress=()=>{},readPage}={}){
-  if(file.size>25*1024*1024)throw Error('单个文档最大为 25 MB。');
+  if(file.size>25*1024*1024)throw Error('单个文件最大为 25 MB。');
   const bytes=new Uint8Array(await file.arrayBuffer()),pdf=/\.pdf$/i.test(file.name);
-  if(!pdf&&!/\.docx$/i.test(file.name))throw Error('请选择 PDF 或 .docx 文件。旧版 .doc 可另存为 .docx 后导入。');
+  const mime=pictureType(bytes);
+  if(mime){
+    onProgress('正在读取图片…');
+    let image;
+    try{image=await readImage(bytes,mime);}
+    catch{throw Error('无法读取图片，请确认文件完整或换一张图片。');}
+    if(!image.startsWith('data:image/jpeg;base64,'))throw Error('图片尺寸过大，请裁剪后重试。');
+    let text='',warning='';
+    if(readPage){
+      onProgress('正在识别图片中的题目…');
+      try{text=(await readPage('',[image])).text.trim();}
+      catch{warning='图片识别失败。可以手动填写题面，或直接保存原图。';}
+      if(!text&&!warning)warning='没有识别到题目文字，可以手动填写或直接保存原图。';
+    }
+    return {sections:[{text,images:[image]}],picture:true,warning};
+  }
+  if(!pdf&&!/\.docx$/i.test(file.name))throw Error('请选择 JPG、PNG、WebP 图片，或 PDF、Word（.docx）文件。');
   let sections=[];
   if(pdf){
     const lib=await pdfLib();lib.GlobalWorkerOptions.workerSrc=base+'pdf.worker.min.mjs';
