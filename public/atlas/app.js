@@ -1,9 +1,9 @@
 import {topics,examples} from './examples.js';
 import {icon,disciplineArt,theoremDiagram} from './art.js';
-import {init,changes,logout,persist,saveFile,getFile,modelCall,service,canModel} from './store.js';
+import {init,changes,logout,persist,saveFile,getFile,modelCall,modelCallStream,service,canModel} from './store.js';
 import {extractFile,splitSections,exportDocx} from './documents.js';
 import {imagesToPdf,isImageFile} from './images.js';
-import {knownSolution} from './solver.js';
+import {knownSolution,parseStructured} from './solver.js';
 import {formulaParts} from './formulas.js';
 import {previousExampleStatement,updateSavedExampleFormatting} from './example-formatting.js';
 
@@ -140,9 +140,38 @@ function batchView(){const b=batch;if(b.phase==='reading'||b.phase==='saving')re
 function render(){const [p,id]=route();document.body.classList.remove('showNav');chrome(p);const m=$('#main');m.innerHTML=(readError?'<div class="callout">'+h(readError)+'</div>':'')+(p==='home'?home():p==='library'?library():p==='topics'?topicPage():p==='review'?reviewPage():p==='question'?question(id):p==='practice'?practiceView():importPage());document.title=labels[p]+' · 几何手札';}
 async function imagesFor(q){if(!q.fileId)return [];const d=await getFile(q,extractFile);if(!d)throw Error('未找到原始文档。');return (q.refs||[]).flatMap(i=>d.sections[i]?.images||[])}
 function guess(s){if(/三角形|四边形|反演|外接圆|内切圆|∠|直线|平行|垂直/.test(s))return '平面几何';if(/整除|同余|素数|质数|最大公因数/.test(s))return '数论';if(/染色|抽屉|方案|排列|选取/.test(s))return '组合';if(/方程|不等式|函数|多项式|数列/.test(s))return '代数';return '其他'}
+function thinkPanel(){
+ let panel=document.getElementById('thinkPanel');
+ if(!panel){
+  panel=document.createElement('section');panel.id='thinkPanel';panel.className='thinkPanel';
+  panel.innerHTML='<header><b>思考过程</b><span id="thinkState">生成中…</span></header><pre id="thinkText"></pre>';
+  document.body.appendChild(panel);
+ }
+ return panel;
+}
+function thinkAppend(panel,event){
+ const box=panel.querySelector('#thinkText');
+ if(box&&event&&event.reasoning){box.textContent+=event.reasoning;box.scrollTop=box.scrollHeight;}
+}
+function thinkClose(panel,ok){
+ if(!panel)return;
+ const state=panel.querySelector('#thinkState');
+ if(state)state.textContent=ok?'已完成':'已中止';
+ clearTimeout(panel.closeTimer);
+ panel.closeTimer=setTimeout(()=>{panel.remove()},2500);
+}
 async function solve(q,images){
  let result=knownSolution(q,examples,previousExampleStatement);
- if(!result){if(!canModel())throw Error('待连接解题服务。连接后可在题目详情中生成解答。');result=await modelCall('solve','只解答以下题面所指的问题。附图若为整页，其他题不在本次范围。\n'+q.statement,images??await imagesFor(q));}
+ if(!result){
+  if(!canModel())throw Error('待连接解题服务。连接后可在题目详情中生成解答。');
+  const text='只解答以下题面所指的问题。附图若为整页，其他题不在本次范围。\n'+q.statement;
+  const imgs=images??await imagesFor(q);
+  const panel=thinkPanel();
+  let streamed;
+  try{streamed=await modelCallStream('solve',text,imgs,ev=>thinkAppend(panel,ev));thinkClose(panel,true);}
+  catch(err){thinkClose(panel,false);throw err;}
+  result=parseStructured('solve',streamed.content);
+ }
  const topic=result.topic||topics.find(t=>t.name===result.topicName)?.id||result.topicName||q.topic;
  return save({...q,...result,title:result.title||q.title,topic,issue:result.complete?'':'部分条件或证明待核对，详见解答。'});
 }

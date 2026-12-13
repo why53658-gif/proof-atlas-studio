@@ -56,6 +56,19 @@ export async function getFile(q,extract){
     const file=new File([await r.blob()],q.source),data=await extract(file);v={id:q.fileId,file,sections:data.sections};
   }return v;
 }
+export async function modelCallStream(task,text,images=[],onEvent){
+  if(!canModel())throw Error('请先在「解题服务」连接模型。');
+  if(images.length>14)throw Error('本题引用超过 14 张图，请在校对时拆分或缩小题面范围。');
+  const response=await request('model/stream',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({task,text,images})});
+  if(!response.ok){let message='请求失败，请重试。';try{const data=await response.json();if(data&&data.error)message=data.error;}catch{}throw Error(message);}
+  const reader=response.body.getReader();const decoder=new TextDecoder();
+  let buffer='',reasoning='',content='';
+  const handle=line=>{if(!line.startsWith('data:'))return;const body=line.slice(5).trim();if(!body||body==='[DONE]')return;let ev;try{ev=JSON.parse(body)}catch{return}const delta=(ev.choices&&ev.choices[0]&&ev.choices[0].delta)||{};if(delta.reasoning_content){reasoning+=delta.reasoning_content;onEvent&&onEvent({reasoning:delta.reasoning_content})}if(delta.content){content+=delta.content;onEvent&&onEvent({content:delta.content})}};
+  for(;;){const step=await reader.read();if(step.done)break;buffer+=decoder.decode(step.value,{stream:true});let cut;while((cut=buffer.indexOf('\n'))>=0){const line=buffer.slice(0,cut).trim();buffer=buffer.slice(cut+1);handle(line)}}
+  buffer+=decoder.decode();if(buffer.trim())handle(buffer.trim());
+  return {reasoning,content};
+}
+
 export async function modelCall(task,text,images=[]){
   if(!canModel())throw Error('请先在「解题服务」连接模型。');
   if(images.length>14)throw Error('本题引用超过 14 张图，请在校对时拆分或缩小题面范围。');

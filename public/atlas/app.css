@@ -1,0 +1,6 @@
+﻿
+.thinkPanel{position:fixed;right:18px;bottom:18px;width:min(420px,calc(100vw - 36px));max-height:44vh;display:flex;flex-direction:column;background:#fff;border:1px solid #d9e0ea;border-radius:12px;box-shadow:0 18px 40px rgba(20,40,80,.18);z-index:80;overflow:hidden}
+.thinkPanel header{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid #eef2f7;font-size:13px;color:#1f3b63}
+.thinkPanel header span{margin-left:auto;font-size:12px;color:#7c8899}
+.thinkPanel pre{margin:0;padding:12px 14px;overflow:auto;font-size:12px;line-height:1.6;white-space:pre-wrap;word-break:break-word;color:#4b5563;font-family:"Cascadia Mono","Consolas",monospace}
+@media (max-width:720px){.thinkPanel{right:10px;left:10px;width:auto;bottom:10px;max-height:38vh}}

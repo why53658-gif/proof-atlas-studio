@@ -1,11 +1,11 @@
-// Cloudflare Pages（高级模式）入口：把 server/ 下的独立版服务端搬到 D1 + KV 上。
+﻿// Cloudflare Pages（高级模式）入口：把 server/ 下的独立版服务端搬到 D1 + KV 上。
 // 与 Node 版的差别：
 //   1. 数据库改 D1（异步），事务用 D1 batch 或带条件的单条 SQL 取代 BEGIN IMMEDIATE；
 //   2. 原件字节存 KV（FILES），D1 只存元数据；
 //   3. 站点没有发信服务，注册改为「邮箱 + 密码」直接建号；
 //   4. 密码在浏览器里用 PBKDF2 拉伸成 verifier（Workers Free 只有 10ms CPU，
 //      服务端只做一次 SHA-256 比对），见 web/account.js。
-import {askModel} from './atlas/solver.js';
+import {askModel, deepseekBody} from './atlas/solver.js';
 
 const MB = 1024 * 1024;
 const FILE_LIMIT = 25 * MB;
@@ -582,6 +582,81 @@ async function solve(env, user, data) {
   return {...result, billing: {free: false, coins: charged.taken, short: charged.short, cost}};
 }
 
+async function streamSolve(env, user, request) {
+  check(canModel(env, user), 403, '账号未启用模型服务。');
+  const data = await readJson(request, 24000000);
+  const {task, text, images = []} = data;
+  check(['read', 'solve'].includes(task) && typeof text === 'string' && text.length <= 110000 &&
+    Array.isArray(images) && images.length <= 14 && images.every(s => typeof s === 'string' && s.length <= 4000000 &&
+      /^data:image\/(png|jpeg|webp);base64,/.test(s)), 400, '模型请求格式不正确。');
+  const tier = tierOf(user);
+  const plan = tier ? TIERS[tier] : isWhitelisted(env, user) ? {hour: 0, day: WHITELIST_DAY} : {hour: 0, day: 0};
+  if (plan.hour) await limit(env, 'modelhour:' + user.id, plan.hour, 3600000);
+  if (plan.day) await limit(env, 'modelday:' + user.id, plan.day, 86400000);
+  await limit(env, 'modelall', setting(env, 'GLOBAL_DAILY_CAP', 5000), 86400000);
+  const firstFree = !Number(user.free || 0);
+  check(firstFree || coinTotal(user) >= 1, 402, '手札币不足，请先充值。');
+  if (!env.DEEPSEEK_API_KEY) {
+    const fallback = await solve(env, user, data);
+    return json({...fallback, streamed: false});
+  }
+  const payload = deepseekBody({model: env.DEEPSEEK_MODEL || 'deepseek-flash', task, text, images, stream: true});
+  let upstream;
+  try {
+    upstream = await fetch('https://api.deepseek.com/chat/completions', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + env.DEEPSEEK_API_KEY},
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(300000)
+    });
+  } catch {
+    throw new ApiError(502, '未能连到解题服务，请稍后重试。');
+  }
+  if (!upstream.ok) {
+    let detail = '';
+    try { const body = await upstream.json(); detail = body.error?.message || body.error?.code || ''; } catch {}
+    throw new ApiError(502, '模型服务返回 ' + upstream.status + (detail ? '：' + detail : '，请稍后重试。'));
+  }
+  let usage = {in: 0, out: 0};
+  const decoder = new TextDecoder();
+  let pending = '';
+  const meter = new TransformStream({
+    transform(chunk, controller) {
+      controller.enqueue(chunk);
+      pending += decoder.decode(chunk, {stream: true});
+      let cut;
+      while ((cut = pending.indexOf('\n')) >= 0) {
+        const line = pending.slice(0, cut).trim();
+        pending = pending.slice(cut + 1);
+        if (!line.startsWith('data:')) continue;
+        const body = line.slice(5).trim();
+        if (!body || body === '[DONE]') continue;
+        try {
+          const parsed = JSON.parse(body);
+          if (parsed.usage) usage = {in: Number(parsed.usage.prompt_tokens || 0), out: Number(parsed.usage.completion_tokens || 0)};
+        } catch {}
+      }
+    },
+    async flush() {
+      pending += decoder.decode();
+      const cost = usageCost(env, usage);
+      if (firstFree) {
+        await env.DB.prepare('UPDATE users SET free=1 WHERE id=?').bind(user.id).run();
+        await writeLedger(env, user.id, 0, 0, 'free', '', usage, cost);
+      } else if (usage.in || usage.out) {
+        await charge(env, user, coinsFor(cost), {reason: 'solve', usage, cost});
+      }
+    }
+  });
+  return new Response(upstream.body.pipeThrough(meter), {
+    headers: {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-store, private',
+      'X-Accel-Buffering': 'no'
+    }
+  });
+}
+
 function isAsset(path) {
   if (path === '/atlas' || path.startsWith('/atlas/')) {
     return /^\/atlas\/(?:[\w.-]+\/)*[\w.-]+$/.test(path) && !path.includes('..');
@@ -664,6 +739,7 @@ async function route(request, env) {
 
     if (routeName === 'records' && method === 'GET') return json(await records(env, id));
     if (routeName === 'version' && method === 'GET') return json(await version(env, id));
+    if (routeName === 'model/stream' && method === 'POST') return streamSolve(env, user, request);
 
     if (routeName.startsWith('files/') && method === 'GET') {
       const bytes = await readFile(env, id, routeName.slice(6));
