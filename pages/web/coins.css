@@ -53,3 +53,4 @@ dd{margin:0;overflow-wrap:anywhere}
   .num{text-align:left}
   .balance{align-items:flex-start}
 }
+.customRow{display:flex;gap:10px;align-items:center;margin:6px 0 4px}.customInput{display:flex;align-items:center;gap:6px;border:1px solid #bdccdc;border-radius:8px;padding:0 10px;background:#fff;color:#8a5a12;font-weight:650}.customInput input{width:120px;border:0;outline:0;font:inherit;padding:9px 0;color:inherit;background:transparent}.customRow .btn{width:auto;white-space:nowrap}

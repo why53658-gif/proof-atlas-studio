@@ -1,4 +1,4 @@
-﻿// Cloudflare Pages（高级模式）入口：把 server/ 下的独立版服务端搬到 D1 + KV 上。
+// Cloudflare Pages（高级模式）入口：把 server/ 下的独立版服务端搬到 D1 + KV 上。
 // 与 Node 版的差别：
 //   1. 数据库改 D1（异步），事务用 D1 batch 或带条件的单条 SQL 取代 BEGIN IMMEDIATE；
 //   2. 原件字节存 KV（FILES），D1 只存元数据；
@@ -148,6 +148,18 @@ function tierOf(user) {
 
 function coinTotal(user) {
   return Math.max(0, Number((user && user.paid) || 0)) + Math.max(0, Number((user && user.bonus) || 0));
+}
+
+// 只有余额的账号按持有量对应档位：≥1100 币→ultra，≥105→pro，≥20→plus；有余额但不足 20 也按 plus 兜底。
+function planFor(env, user) {
+  const tier = tierOf(user);
+  if (tier) return TIERS[tier];
+  const total = coinTotal(user);
+  if (total >= PAY_PLANS.ultra.coins) return TIERS.ultra;
+  if (total >= PAY_PLANS.pro.coins) return TIERS.pro;
+  if (total >= 1) return TIERS.plus;
+  if (isWhitelisted(env, user)) return {hour: 0, day: WHITELIST_DAY};
+  return {hour: 0, day: 0};
 }
 
 function setting(env, name, fallback) {
@@ -382,7 +394,14 @@ function orderOut(row) {
 }
 
 async function createOrder(env, user, data) {
-  const plan = planOf(data.tier);
+  let plan;
+  if (String(data.tier || '') === 'custom') {
+    const yuan = Number(data.yuan || 0);
+    check(Number.isInteger(yuan) && yuan >= 1 && yuan <= 500, 400, '自定义金额为 1–500 元的整数。');
+    plan = {tier: 'custom', cents: yuan * 100, coins: yuan * 10, bonus: 0};
+  } else {
+    plan = planOf(data.tier);
+  }
   await limit(env, 'order:' + user.id, 12, 3600000);
   const now = Date.now();
   const mine = await env.DB.prepare(`SELECT * FROM orders WHERE owner=? AND tier=? AND status='pending' AND expires>? ORDER BY created DESC LIMIT 1`)
@@ -553,7 +572,7 @@ async function solve(env, user, data) {
     Array.isArray(images) && images.length <= 14 && images.every(s => typeof s === 'string' && s.length <= 4000000 &&
       /^data:image\/(png|jpeg|webp);base64,/.test(s)), 400, '模型请求格式不正确。');
   const tier = tierOf(user);
-  const plan = tier ? TIERS[tier] : coinTotal(user) >= 1 ? {hour: 0, day: 0} : isWhitelisted(env, user) ? {hour: 0, day: WHITELIST_DAY} : {hour: 0, day: 0};
+  const plan = planFor(env, user);
   if (plan.hour) await limit(env, 'modelhour:' + user.id, plan.hour, 3600000);
   if (plan.day) await limit(env, 'modelday:' + user.id, plan.day, 86400000);
   await limit(env, 'modelall', setting(env, 'GLOBAL_DAILY_CAP', 5000), 86400000);
@@ -590,7 +609,7 @@ async function streamSolve(env, user, request) {
     Array.isArray(images) && images.length <= 14 && images.every(s => typeof s === 'string' && s.length <= 4000000 &&
       /^data:image\/(png|jpeg|webp);base64,/.test(s)), 400, '模型请求格式不正确。');
   const tier = tierOf(user);
-  const plan = tier ? TIERS[tier] : coinTotal(user) >= 1 ? {hour: 0, day: 0} : isWhitelisted(env, user) ? {hour: 0, day: WHITELIST_DAY} : {hour: 0, day: 0};
+  const plan = planFor(env, user);
   if (plan.hour) await limit(env, 'modelhour:' + user.id, plan.hour, 3600000);
   if (plan.day) await limit(env, 'modelday:' + user.id, plan.day, 86400000);
   await limit(env, 'modelall', setting(env, 'GLOBAL_DAILY_CAP', 5000), 86400000);

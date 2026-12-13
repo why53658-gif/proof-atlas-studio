@@ -101,9 +101,10 @@ async function loadPlans() {
   renderPlans(Boolean(data.wechat));
 }
 
-async function startOrder(tier) {
+async function startOrder(tier, yuan) {
   if (!$('qr') || !plans.length) return;
-  const data = await api('/api/coins/orders', {method: 'POST', body: JSON.stringify({tier})});
+  const body = tier === 'custom' ? {tier: 'custom', yuan} : {tier};
+  const data = await api('/api/coins/orders', {method: 'POST', body: JSON.stringify(body)});
   order = data.order;
   $('orderCard').hidden = false;
   const qr = await api('/api/coins/qr?kind=wechat').catch(() => ({qr: ''}));
@@ -169,6 +170,16 @@ $('claim').addEventListener('click', async () => {
 });
 
 $('closeOrder').addEventListener('click', closeOrder);
+
+$('customGo').addEventListener('click', async () => {
+  const yuan = Number($('customYuan').value || 0);
+  if (!Number.isInteger(yuan) || yuan < 1 || yuan > 500) return toast('填 1–500 的整数元。', true);
+  if ($('customGo').disabled) return;
+  $('customGo').disabled = true;
+  try { await startOrder('custom', yuan); }
+  catch (error) { toast(error.message || '下单失败。', true); }
+  finally { $('customGo').disabled = false; }
+});
 
 (async () => {
   try {

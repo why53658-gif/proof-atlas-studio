@@ -1,4 +1,4 @@
-:root{color-scheme:light;--nav:#131e2f;--nav-raised:#22334a;--ink:#192b42;--muted:#53667b;--line:#dbe3eb;--page:#f3f6f9;--white:#fff;--accent:#315da7;--blue:#264d8a;font-family:"Microsoft YaHei UI","PingFang SC","Source Sans 3",system-ui,sans-serif;font-size:16px}
+﻿:root{color-scheme:light;--nav:#131e2f;--nav-raised:#22334a;--ink:#192b42;--muted:#53667b;--line:#dbe3eb;--page:#f3f6f9;--white:#fff;--accent:#315da7;--blue:#264d8a;font-family:"Microsoft YaHei UI","PingFang SC","Source Sans 3",system-ui,sans-serif;font-size:16px}
 *{box-sizing:border-box}
 body{margin:0;background:var(--page);color:var(--ink);min-width:300px}
 button,input,select,textarea{font:inherit}
@@ -188,6 +188,10 @@ dialog::backdrop{background:#121f35a6}
 
 .accountBtn{display:flex;align-items:center;gap:6px;color:#264d8a;background:#edf3fc;border:0;border-radius:20px;padding:7px 12px;font-size:.88rem}
 .accountBtn:hover{background:#dae7fb}
+.accountBtn.coins{font-weight:650;color:#8a5a12;background:#fdf3dc}
+.accountBtn.coins svg{flex:none}
+.accountBtn.coins .coinNum{font-variant-numeric:tabular-nums}
+.accountBtn.coins .coinGo{font-size:.76rem;color:#a2741c;border-left:1px solid #e8d3a2;padding-left:6px;margin-left:2px}
 .accountEmail{overflow-wrap:anywhere;font-weight:650}
 @media(max-width:515px){.accountBtn{padding:9px}.accountBtn span{display:none}}
 
