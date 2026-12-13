@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN" data-account="__ACCOUNT_ID__">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>账号管理 · 几何手札</title>
+  <link rel="icon" href="/favicon.svg">
+  <link rel="stylesheet" href="/admin/style.css">
+  <script type="module" src="/admin/app.js"></script>
+</head>
+<body>
+<header><div class="wrap line"><strong><img src="/favicon.svg" width="30" height="30" alt="">几何手札</strong><a href="/studio">← 返回题库</a></div></header>
+<main class="wrap">
+  <div class="line"><h1>账号管理</h1><button id="refresh">刷新数据</button></div>
+  <div class="stats">
+    <div>全部账号<b id="total">—</b></div><div>管理员<b id="admins">—</b></div>
+    <div>已停用<b id="disabled">—</b></div><div>原件总大小<b id="bytes">—</b></div>
+  </div>
+  <section>
+    <nav><button id="usersTab" aria-pressed="true">用户列表</button><button id="historyTab" aria-pressed="false">操作记录</button></nav>
+    <div id="usersPanel">
+      <form id="search">
+        <input id="query" aria-label="搜索用户名或邮箱" placeholder="搜索用户名或邮箱" type="search" maxlength="254">
+        <select id="filter" aria-label="筛选账号"><option value="all">全部账号</option><option value="active">正常</option><option value="disabled">已停用</option><option value="admins">管理员</option></select>
+        <button class="primary">搜索</button>
+      </form>
+      <table><thead><tr><th>账号</th><th>状态</th><th>最近登录</th><th>有效会话</th><th>题目数</th><th>原件大小</th><th>操作</th></tr></thead><tbody id="users"></tbody></table>
+      <footer class="line"><span id="count"></span><div><button id="prev" disabled>上一页</button> <button id="next" disabled>下一页</button></div></footer>
+    </div>
+    <div id="historyPanel" hidden>
+      <p>最近 20 次管理操作</p>
+      <table><thead><tr><th>时间</th><th>管理员</th><th>目标账号</th><th>操作</th></tr></thead><tbody id="history"></tbody></table>
+    </div>
+  </section>
+  <p id="status" role="status"></p>
+  <dialog id="confirmBox" aria-labelledby="prompt"><h2 id="prompt"></h2><p id="detail"></p>
+    <form method="dialog"><button value="cancel" autofocus>取消</button><button value="confirm" class="primary" id="confirm"></button></form>
+  </dialog>
+</main>
+</body></html>

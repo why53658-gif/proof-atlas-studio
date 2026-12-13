@@ -63,7 +63,7 @@ async function refreshCloud(manual=false){
 }
 function account(){
   const last=checkedAt?new Date(checkedAt).toLocaleTimeString('zh-CN'):'尚未完成';
-  modal('我的账号','<div class="dialogBody"><p class="accountEmail">'+h(service.account.email)+'</p><p>上次检查云端更新 · '+h(last)+'</p><p>题库、复习记录和原件仅在此账号下可见。原件总容量为 250 MB。</p><div class="dialogActions">'+btn('退出登录','logout')+btn('立即同步','sync','btn primary')+'</div></div>');
+  modal('我的账号','<div class="dialogBody"><p class="accountEmail">'+h(service.account.email)+'</p><p>上次检查云端更新 · '+h(last)+'</p><p>题库、复习记录和原件仅在此账号下可见。原件总容量为 250 MB。</p><div class="dialogActions">'+(service.account.admin?'<a class="btn" href="/admin">账号管理</a>':'')+btn('退出登录','logout')+btn('立即同步','sync','btn primary')+'</div></div>');
 }
 
 function math(value){

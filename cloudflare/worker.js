@@ -1,3 +1,4 @@
+import {admin} from './admin.js';
 import {initialize} from './schema.js';
 import {current,auth} from './auth.js';
 import {library} from './library.js';
@@ -25,11 +26,13 @@ async function handle(req,env,ctx){
     }
     return auth(req,env,ctx,path.slice(10));
   }
-  if(!['/','/studio','/studio.html'].includes(path)&&!path.startsWith('/api/atlas/'))
+  const managing=path==='/admin'||path.startsWith('/admin/')||path.startsWith('/api/admin/');
+  if(!managing&&!['/','/studio','/studio.html'].includes(path)&&!path.startsWith('/api/atlas/'))
     return env.ASSETS.fetch(req);
   const hasCookie=req.headers.get('Cookie')?.includes('__Host-atlas=');
   if(hasCookie)await initialize(env.DB);
   const user=hasCookie?await current(req,env.DB):null;
+  if(managing)return admin(req,env.DB,path,user);
   if(path.startsWith('/api/atlas/'))return library(req,env,path.slice(11),user);
   if(!user)return Response.redirect(origin+'/account',303);
   return env.ASSETS.fetch(origin+'/studio.html');

@@ -3,10 +3,11 @@ import {body,check,digest,equal,limit,passwordHash,token} from './security.js';
 const invalid='链接已失效或已使用，请重新申请。';
 const ttl=604800;
 const cookie=(value,age)=>({'Set-Cookie':'__Host-atlas='+value+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age='+age});
-const sessionKey=req=>digest(req.headers.get('Cookie')?.match(/(?:^|;\s*)__Host-atlas=([A-Za-z0-9_-]{43})(?:;|$)/)?.[1]||'');
+export const sessionKey=req=>digest(req.headers.get('Cookie')?.match(/(?:^|;\s*)__Host-atlas=([A-Za-z0-9_-]{43})(?:;|$)/)?.[1]||'');
 
 export async function current(req,db){
-  return db.prepare(`SELECT u.id,u.email FROM sessions s JOIN users u ON u.id=s.owner
+  return db.prepare(`SELECT u.id,u.email,EXISTS(SELECT 1 FROM administrators WHERE owner=u.id) AS admin
+    FROM sessions s JOIN users u ON u.id=s.owner JOIN account_state a ON a.owner=u.id AND a.disabled=0
     WHERE s.digest=? AND s.expires>?`).bind(await sessionKey(req),Date.now()).first();
 }
 
@@ -105,14 +106,15 @@ export async function auth(req,env,ctx,action){
   await limit(db,'login:'+email,12);
   const user=await db.prepare('SELECT id,password FROM users WHERE email=?').bind(email).first();
   const hash=await passwordHash(env.AUTH_SECRET,data.password,user?.password.split('.')[0]);
-  const fail='邮箱或密码不正确。';
+  const fail='用户名、邮箱或密码不正确。';
   check(user&&equal(hash,user.password),401,fail);
   const value=token();
   const [,result]=await db.batch([
     db.prepare('DELETE FROM sessions WHERE digest=?').bind(await sessionKey(req)),
-    db.prepare('INSERT INTO sessions SELECT ?,id,? FROM users WHERE id=? AND password=?')
+    db.prepare(`INSERT INTO sessions SELECT ?,id,? FROM users JOIN account_state a ON a.owner=users.id
+      WHERE id=? AND password=? AND a.disabled=0 RETURNING owner`)
       .bind(await digest(value),Date.now()+ttl*1000,user.id,hash)
   ]);
-  check(result.meta.changes===1,401,fail);
+  check(result.results[0]?.owner===user.id,403,'账号已停用或登录信息已变更，请联系管理员。');
   return Response.json({ok:true},{headers:cookie(value,ttl)});
 }

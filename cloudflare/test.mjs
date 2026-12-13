@@ -94,7 +94,76 @@ for(const r2 of [true,false])test('Worker accounts and private files in '+(r2?'R
   for(const session of [first,second])assert.equal((await api('records',session)).status,401);
   assert.equal((await auth('login',{email:alice,password:pw})).status,401);
   const fresh=await login(alice,updated);
+  const db=await mf.getD1Database('DB');
+  const admin=(session,data={},route='users')=>call('/api/admin/'+route,session,data,'POST');
+  assert.equal((await call('/admin')).status,303);
+  assert.equal((await admin()).status,401);
+  assert.equal((await call('/admin',fresh)).status,403);
+  assert.equal((await admin(other)).status,403);
+  await db.prepare('INSERT INTO administrators VALUES(?)').bind(fresh.id).run();
+  assert.equal((await call('/admin',fresh)).status,200);
+  assert.equal((await call('/admin/app.js',other)).status,403);
+  assert.equal((await admin({...fresh,id:other.id})).status,403);
+  const info=await (await admin(fresh)).json();
+  assert.equal(info.summary.total,3);
+  assert.equal(info.summary.admins,1);
+  assert.equal(info.summary.bytes,bytes.length);
+  assert.ok(!JSON.stringify(info).includes('题目见下图'));
+  assert.ok(info.users.every(u=>!('password' in u)&&u.created&&u.last_login));
+  assert.equal((await (await admin(fresh,{query:'B@EXAMPLE'})).json()).matches,1);
+  const change=(action,target=other.id,actor=fresh)=>admin(actor,{target,action},'change');
+  assert.equal((await change('disable',fresh.id)).status,403);
+  assert.equal((await change('disable',fresh.id,other)).status,403);
+  assert.equal((await change('delete')).status,400);
+  assert.equal((await change('revoke')).status,200);
+  assert.equal((await api('records',other)).status,401);
+  const bob2=await login(bob);
+  assert.equal((await change('disable')).status,200);
+  assert.equal((await change('disable')).status,409);
+  assert.equal((await api('records',bob2)).status,401);
+  assert.equal((await auth('login',{email:bob,password:pw})).status,403);
+  assert.equal((await (await admin(fresh,{filter:'disabled'})).json()).matches,1);
+  assert.equal((await change('enable')).status,200);
+  assert.equal((await api('records',bob2)).status,401);
+  await login(bob);
+  const log=await (await admin(fresh)).json();
+  assert.deepEqual(log.history.map(e=>e.action),['enable','disable','revoke']);
+  await db.prepare('INSERT INTO administrators VALUES(?)').bind(other.id).run();
+  assert.equal((await change('disable')).status,409);
+  await db.prepare('DELETE FROM administrators WHERE owner=?').bind(fresh.id).run();
+  assert.equal((await admin(fresh)).status,403);
   assert.equal((await api(path,fresh)).status,200);
   assert.equal((await auth('logout',{},fresh)).status,200);
   assert.equal((await api(path,fresh)).status,401);
+});
+
+test('existing D1 accounts migrate without modifying credentials or granting admin',async t=>{
+  const mf=new Miniflare(convertV4MiniflareOptions({
+    modules:true,scriptPath:dir+'/bundle/index.js',compatibilityDate:'2026-12-08',cf:false,
+    d1Databases:['DB'],bindings:{AUTH_SECRET:crypto.randomUUID()}
+  }));
+  t.after(()=>mf.dispose());
+  const db=await mf.getD1Database('DB');
+  const id=crypto.randomUUID();
+  const session=Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url');
+  const digest=Buffer.from(await crypto.subtle.digest('SHA-256',Buffer.from(session))).toString('hex');
+  await db.batch([
+    db.prepare('CREATE TABLE users(id TEXT PRIMARY KEY,email TEXT UNIQUE NOT NULL,password TEXT NOT NULL)'),
+    db.prepare('CREATE TABLE sessions(digest TEXT PRIMARY KEY,owner TEXT NOT NULL,expires INTEGER NOT NULL)'),
+    db.prepare("INSERT INTO users VALUES(?,'admin','unchanged')").bind(id),
+    db.prepare('INSERT INTO sessions VALUES(?,?,?)').bind(digest,id,Date.now()+60000)
+  ]);
+  const headers={Cookie:'__Host-atlas='+session,Origin:origin,'X-Atlas-Account':id,'Content-Type':'application/json'};
+  const status=await (await mf.dispatchFetch(origin+'/api/atlas/status',{headers})).json();
+  assert.equal(status.account.id,id);
+  assert.equal(status.account.admin,0);
+  assert.equal((await db.prepare('SELECT password FROM users').first()).password,'unchanged');
+  assert.equal((await mf.dispatchFetch(origin+'/admin',{headers})).status,403);
+  await db.prepare('INSERT INTO administrators VALUES(?)').bind(id).run();
+  const data=await (await mf.dispatchFetch(origin+'/api/admin/users',{method:'POST',headers,body:'{}'})).json();
+  assert.equal(data.users[0].created,null);
+  assert.equal(data.users[0].sessions,1);
+  const wrongOrigin=await mf.dispatchFetch(origin+'/api/admin/change',{
+    method:'POST',headers:{...headers,Origin:'https://another.example.test'},body:'{}'});
+  assert.equal(wrongOrigin.status,403);
 });
