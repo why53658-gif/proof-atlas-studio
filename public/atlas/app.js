@@ -162,6 +162,7 @@ function thinkClose(panel,ok){
 }
 async function solve(q,images){
  let result=knownSolution(q,examples,previousExampleStatement);
+ let billing=null;
  if(!result){
   if(!canModel())throw Error('待连接解题服务。连接后可在题目详情中生成解答。');
   const text='只解答以下题面所指的问题。附图若为整页，其他题不在本次范围。\n'+q.statement;
@@ -171,9 +172,14 @@ async function solve(q,images){
   try{streamed=await modelCallStream('solve',text,imgs,ev=>thinkAppend(panel,ev));thinkClose(panel,true);}
   catch(err){thinkClose(panel,false);throw err;}
   result=parseStructured('solve',streamed.content);
+  billing=streamed.billing||null;
  }
  const topic=result.topic||topics.find(t=>t.name===result.topicName)?.id||result.topicName||q.topic;
- return save({...q,...result,title:result.title||q.title,topic,issue:result.complete?'':'部分条件或证明待核对，详见解答。'});
+ const saved=save({...q,...result,title:result.title||q.title,topic,issue:result.complete?'':'部分条件或证明待核对，详见解答。'});
+ if(billing){
+  toast(billing.free?'本次为首次解答，免费':billing.coins?('本次消耗 '+billing.coins+' 个手札币'+(billing.short?'（余额不足，欠 '+billing.short+' 个）':'')):'本次未产生扣费');
+ }
+ return saved;
 }
 async function importFiles(files){if(busy||converting)return;const list=[...files].filter(Boolean);if(!list.length)return;
  const images=list.filter(isImageFile);
@@ -293,7 +299,7 @@ document.addEventListener('click',async e=>{
     case 'markdown':download(new Blob([markdown(q)],{type:'text/markdown;charset=utf-8'}),q.title+'.md');$('#modal').close();toast('Markdown 已导出。');break;
     case 'solve':{
       if(busy)return;busy=true;b.disabled=true;b.textContent='正在生成解答…';
-      try{await solve(q);toast(find(q.id).complete?'分步解答已保存。':'部分证明待核对。');}
+      try{await solve(q);if(!find(q.id).complete)toast('部分证明待核对。');}
       catch(error){
         const cur=find(q.id);
         if(cur&&!cur.complete)await save({...cur,issue:'生成解答失败：'+(error.message||'请重试。')}).catch(()=>{});

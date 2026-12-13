@@ -62,11 +62,11 @@ export async function modelCallStream(task,text,images=[],onEvent){
   const response=await request('model/stream',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({task,text,images})});
   if(!response.ok){let message='请求失败，请重试。';try{const data=await response.json();if(data&&data.error)message=data.error;}catch{}throw Error(message);}
   const reader=response.body.getReader();const decoder=new TextDecoder();
-  let buffer='',reasoning='',content='';
-  const handle=line=>{if(!line.startsWith('data:'))return;const body=line.slice(5).trim();if(!body||body==='[DONE]')return;let ev;try{ev=JSON.parse(body)}catch{return}const delta=(ev.choices&&ev.choices[0]&&ev.choices[0].delta)||{};if(delta.reasoning_content){reasoning+=delta.reasoning_content;onEvent&&onEvent({reasoning:delta.reasoning_content})}if(delta.content){content+=delta.content;onEvent&&onEvent({content:delta.content})}};
+  let buffer='',reasoning='',content='',billing=null;
+  const handle=line=>{if(!line.startsWith('data:'))return;const body=line.slice(5).trim();if(!body||body==='[DONE]')return;let ev;try{ev=JSON.parse(body)}catch{return}if(ev.atlas_billing){billing=ev.atlas_billing;return;}const delta=(ev.choices&&ev.choices[0]&&ev.choices[0].delta)||{};if(delta.reasoning_content){reasoning+=delta.reasoning_content;onEvent&&onEvent({reasoning:delta.reasoning_content})}if(delta.content){content+=delta.content;onEvent&&onEvent({content:delta.content})}};
   for(;;){const step=await reader.read();if(step.done)break;buffer+=decoder.decode(step.value,{stream:true});let cut;while((cut=buffer.indexOf('\n'))>=0){const line=buffer.slice(0,cut).trim();buffer=buffer.slice(cut+1);handle(line)}}
   buffer+=decoder.decode();if(buffer.trim())handle(buffer.trim());
-  return {reasoning,content};
+  return {reasoning,content,billing};
 }
 
 export async function modelCall(task,text,images=[]){

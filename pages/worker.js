@@ -588,8 +588,19 @@ async function solve(env, user, data) {
       model: provider === 'deepseek' ? (env.DEEPSEEK_MODEL || 'deepseek-flash') : env.OPENAI_MODEL,
       task, text, images
     }, (value) => { usage = {in: Number((value && value.in) || 0), out: Number((value && value.out) || 0)}; });
-  } catch (err) {
-    throw new ApiError(502, err instanceof ApiError ? err.message : (err?.message || '模型处理失败，请稍后再试。'));
+  } catch (first) {
+    // 模型偶尔把 token 预算全花在推理上、正文为空，重试一次通常就能拿到完整 JSON。
+    try {
+      usage = {in: 0, out: 0};
+      result = await askModel({
+        provider,
+        key: provider === 'deepseek' ? env.DEEPSEEK_API_KEY : env.OPENAI_API_KEY,
+        model: provider === 'deepseek' ? (env.DEEPSEEK_MODEL || 'deepseek-flash') : env.OPENAI_MODEL,
+        task, text, images
+      }, (value) => { usage = {in: Number((value && value.in) || 0), out: Number((value && value.out) || 0)}; });
+    } catch (err) {
+      throw new ApiError(502, err instanceof ApiError ? err.message : (err?.message || '模型处理失败，请稍后再试。'));
+    }
   }
   const cost = usageCost(env, usage);
   if (firstFree) {
@@ -656,15 +667,19 @@ async function streamSolve(env, user, request) {
         } catch {}
       }
     },
-    async flush() {
+    async flush(controller) {
       pending += decoder.decode();
       const cost = usageCost(env, usage);
+      let billing = {free: false, coins: 0, short: 0, cost};
       if (firstFree) {
         await env.DB.prepare('UPDATE users SET free=1 WHERE id=?').bind(user.id).run();
         await writeLedger(env, user.id, 0, 0, 'free', '', usage, cost);
+        billing = {free: true, coins: 0, short: 0, cost};
       } else if (usage.in || usage.out) {
-        await charge(env, user, coinsFor(cost), {reason: 'solve', usage, cost});
+        const charged = await charge(env, user, coinsFor(cost), {reason: 'solve', usage, cost});
+        billing = {free: false, coins: charged.taken, short: charged.short || 0, cost};
       }
+      controller.enqueue(new TextEncoder().encode('data: ' + JSON.stringify({atlas_billing: billing}) + '\n\n'));
     }
   });
   return new Response(upstream.body.pipeThrough(meter), {
