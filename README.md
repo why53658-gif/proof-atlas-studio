@@ -12,12 +12,13 @@
 
 | 版本 | 启动命令 | 账号和数据 |
 | --- | --- | --- |
+| [Cloudflare 独立版](cloudflare/README.md) | 在 cloudflare 目录构建并部署 | Workers、D1、私有 R2、邮箱账号和跨设备同步 |
 | 独立版，本地体验 | `npm run cloud:dev` | 邮箱验证使用本机模拟信箱，数据存入 `.dev-data/` |
 | 独立版，服务器部署 | `docker compose up -d --build` | 邮箱注册、密码登录、找回密码，服务器持久保存私人题库和原件 |
 | 纯前端版 | `node scripts/package-frontend.mjs` | 无账号，数据只保存在当前浏览器的 IndexedDB |
 | 原 Sites 版本 | `npm run dev` | 使用 Sites 身份、D1 和 R2，开发环境可模拟登录 |
 
-**独立版无需 ChatGPT 账号。** 三种存储相互独立。旧站和纯前端版的个人数据不会自动迁入新账号。公开仓库包含精选例题，不含线上用户题库。
+**独立版无需 ChatGPT 账号。** 各部署的数据相互独立。旧站和纯前端版的个人数据不会自动迁入新账号。公开仓库包含精选例题，不含线上用户题库。
 
 ## 在本机体验独立版
 
@@ -34,7 +35,9 @@ npm run cloud:dev
 
 本地信箱文件含一次性链接。请只在个人电脑上使用此模式，不要将本机端口或数据目录对外开放。
 
-## 服务器部署
+## Node.js 服务器部署
+
+如使用 Cloudflare，请改看 [Workers 部署指南](cloudflare/README.md)。
 
 准备一台有持久磁盘的服务器、一个 HTTPS 域名和一个已验证发信域名的 Resend 账号。GitHub Pages 只能托管静态文件。独立版需要运行 Node.js 进程。
 

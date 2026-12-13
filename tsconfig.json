@@ -41,6 +41,7 @@
     "**/*.mts"
   ],
   "exclude": [
+    "cloudflare",
     "node_modules",
     "dist",
     ".vinext",
