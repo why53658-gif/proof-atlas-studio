@@ -374,7 +374,8 @@ function planOf(tier) {
 
 function orderOut(row) {
   return {
-    id: row.id, tier: row.tier, cents: row.cents, coins: row.coins, bonus: row.bonus,
+    id: row.id, code: String(row.id).replace(/-/g, '').slice(-6).toUpperCase(),
+    tier: row.tier, cents: row.cents, coins: row.coins, bonus: row.bonus,
     status: row.status, created: row.created, expires: row.expires,
     claimedAt: row.claimed_at || null, paidAt: row.paid_at || null, operator: row.operator || ''
   };
@@ -387,13 +388,7 @@ async function createOrder(env, user, data) {
   const mine = await env.DB.prepare(`SELECT * FROM orders WHERE owner=? AND tier=? AND status='pending' AND expires>? ORDER BY created DESC LIMIT 1`)
     .bind(user.id, plan.tier, now).first();
   if (mine) return {order: orderOut(mine), qr: Boolean(await env.FILES.get('payqr:wechat') || await env.FILES.get('payqr:alipay'))};
-  let cents = plan.cents;
-  for (let step = 1; step <= 99; step++) {
-    const candidate = plan.cents + step;
-    const clash = await env.DB.prepare(`SELECT 1 AS x FROM orders WHERE cents=? AND status IN ('pending','claimed') AND expires>?`)
-      .bind(candidate, now).first();
-    if (!clash) { cents = candidate; break; }
-  }
+  const cents = plan.cents;
   const id = crypto.randomUUID();
   const expires = now + ORDER_TTL;
   await env.DB.prepare(`INSERT INTO orders (id,owner,tier,cents,coins,bonus,status,promo,created,expires) VALUES (?,?,?,?,?,?,?,?,?,?)`)

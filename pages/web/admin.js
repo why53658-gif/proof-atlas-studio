@@ -95,6 +95,7 @@ const STATUS = {pending: '待付款', claimed: '待确认', paid: '已到账', c
 function renderOrders() {
   $('orderRows').innerHTML = orders.length ? orders.map(order => '<tr data-order="' + order.id + '">' +
     '<td class="mail">' + escapeText(order.email) + '</td>' +
+    '<td class="mono">' + escapeText(order.code || order.id.replace(/-/g, '').slice(-6).toUpperCase()) + '</td>' +
     '<td>' + escapeText(order.tier) + '</td>' +
     '<td class="num">¥' + (order.cents / 100).toFixed(2) + '</td>' +
     '<td class="num">' + order.coins + (order.bonus ? ' +' + order.bonus : '') + '</td>' +
@@ -102,7 +103,7 @@ function renderOrders() {
     '<td>' + date(order.created) + '</td>' +
     '<td><div class="rowActions">' + (order.status === 'paid' || order.status === 'cancelled' ? '' :
       '<button class="btn primary" data-oact="confirm">确认到账</button><button class="btn danger" data-oact="cancel">取消</button>') +
-    '</div></td></tr>').join('') : '<tr><td colspan="7" class="hint">暂无订单。</td></tr>';
+    '</div></td></tr>').join('') : '<tr><td colspan="8" class="hint">暂无订单。</td></tr>';
 }
 
 async function settle(id, action) {

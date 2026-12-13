@@ -53,7 +53,7 @@ function renderPlans(wechat) {
     const ultra = plan.tier === 'ultra';
     return '<div class="plan' + (ultra ? ' ultra' : '') + '">' +
       '<b>' + plan.tier + '</b>' +
-      '<div class="price">' + money(plan.cents) + '<small> 起</small></div>' +
+      '<div class="price">' + money(plan.cents) + '</div>' +
       '<div class="get">到账 ' + plan.coins + ' 币' + (plan.bonus ? ' · 赠 ' + plan.bonus + ' 币' : '') + '</div>' +
       (ultra ? '<div class="meta">累计满 ¥100 自动升档，再送 500 币（限时）</div>' : '') +
       '<div class="meta">' + planMeta(plan.tier) + '</div>' +
@@ -66,14 +66,15 @@ function renderPlans(wechat) {
 function updateOrder() {
   if (!order) return;
   $('payAmount').textContent = money(order.cents);
-  $('orderId').textContent = order.id;
+  $('orderId').textContent = order.code || order.id.replace(/-/g, '').slice(-6).toUpperCase();
   const left = Math.max(0, order.expires - Date.now());
   $('countdown').textContent = left ? Math.ceil(left / 60000) + ' 分钟' : '已过期';
   $('orderState').textContent = order.status === 'claimed' ? '待确认' : order.status === 'paid' ? '已到账' : left ? '待付款' : '已过期';
   $('claim').disabled = order.status !== 'pending' || !left;
+  const code = order.code || order.id.replace(/-/g, '').slice(-6).toUpperCase();
   $('orderHint').textContent = order.status === 'claimed'
     ? '已提交，管理员核对后自动到账（一般几分钟内）。'
-    : '请在付款备注里写上订单尾数 ' + String(order.cents % 100).padStart(2, '0') + '，方便对账。';
+    : '按上方金额付款；微信备注里写「' + code + '」便于对账，不写也能按时间和金额核对。';
 }
 
 function stopPoll() {
@@ -111,11 +112,20 @@ async function startOrder(tier) {
     img.src = qr.qr;
     img.hidden = false;
     $('qrEmpty').hidden = true;
+    if ($('qrTip')) $('qrTip').hidden = false;
   } else {
     img.removeAttribute('src');
     img.hidden = true;
     $('qrEmpty').hidden = false;
+    if ($('qrTip')) $('qrTip').hidden = true;
   }
+  img.onclick = async () => {
+    if (!img.src) return;
+    try {
+      const blob = await (await fetch(img.src)).blob();
+      window.open(URL.createObjectURL(blob), '_blank');
+    } catch (e) { toast('点不住的话，长按图片保存到相册再扫'); }
+  };
   updateOrder();
   orderPoll();
 }

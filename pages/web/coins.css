@@ -1,4 +1,4 @@
-*{box-sizing:border-box}
+﻿*{box-sizing:border-box}
 body{margin:0;min-height:100dvh;background:#eff3f8;color:#192b42;font:1rem/1.6 "PingFang SC","Microsoft YaHei",system-ui,sans-serif}
 a{color:#275598;text-decoration:none}
 .top{display:flex;align-items:center;justify-content:space-between;padding:14px clamp(16px,4vw,40px);background:#172942;color:#fff}
@@ -36,7 +36,7 @@ h1{font-size:1.5rem;margin:0 0 6px}
 .hint{color:#7d8ea3;font-size:.84rem;margin:12px 0 0}
 .orderGrid{display:grid;grid-template-columns:220px 1fr;gap:22px;align-items:start}
 .qrBox{background:#f4f7fb;border-radius:12px;min-height:220px;display:grid;place-items:center;padding:12px;text-align:center;color:#7d8ea3;font-size:.86rem}
-.qrBox img{width:100%;max-width:196px;border-radius:6px;display:block}
+.qrBox img{width:auto;max-width:300px;max-height:300px;border-radius:6px;display:block;cursor:zoom-in;image-rendering:auto} .qrTip{display:block;margin-top:8px;font-size:.78rem;color:#7d8ea3}
 .qrBox img[src=""],.qrBox img:not([src]){display:none}
 .pay{display:flex;align-items:baseline;gap:10px;margin-bottom:12px}
 .pay span{color:#52657d;font-size:.9rem}
