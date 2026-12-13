@@ -1,0 +1,17 @@
+name = "proof-atlas-studio"
+pages_build_output_dir = "dist"
+compatibility_date = "2026-11-01"
+
+[vars]
+PUBLIC_ORIGIN = "https://proof-atlas-studio.pages.dev"
+INVITE_CODE = "atlas-2026"
+OPENAI_MODEL = "gpt-5.1"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "proof-atlas-studio"
+database_id = "4d5fed31-8ec9-46af-843a-c7d993fde2c4"
+
+[[kv_namespaces]]
+binding = "FILES"
+id = "92c019a3975f4efeb80af00201d204b2"

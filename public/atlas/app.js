@@ -2,6 +2,7 @@ import {topics,examples} from './examples.js';
 import {icon,disciplineArt,theoremDiagram} from './art.js';
 import {init,changes,logout,persist,saveFile,getFile,modelCall,service,canModel} from './store.js';
 import {extractFile,splitSections,exportDocx} from './documents.js';
+import {imagesToPdf,isImageFile} from './images.js';
 import {knownSolution} from './solver.js';
 import {formulaParts} from './formulas.js';
 import {previousExampleStatement,updateSavedExampleFormatting} from './example-formatting.js';
@@ -10,7 +11,7 @@ const $=s=>document.querySelector(s), h=s=>String(s??'').replace(/[&<>"']/g,c=>(
 const btn=(text,act,cls='btn',ico='',data='')=>'<button type="button" class="'+cls+'" data-act="'+act+'" '+data+'>'+(ico?icon(ico,17):'')+text+'</button>';
 const idAttr=id=>'data-id="'+h(id)+'"', areaList=['平面几何','代数','数论','组合'],labels={home:'学习工作台',library:'我的题库',topics:'专题练习',review:'复习清单',import:'导入题目',question:'题目详情',practice:'专题自测'};
 const modelName=t=>topics.find(v=>v.id===t)?.name||t||'未分类';
-let items=examples.map(e=>({...e,complete:true,source:'精选例题',practice:'未练习'})), filterArea='',filterTopic='',query='',currentPage=1,busy=false,batch=null,practice=null,readError='',statusTimer;
+let items=examples.map(e=>({...e,complete:true,source:'精选例题',practice:'未练习'})), filterArea='',filterTopic='',query='',currentPage=1,busy=false,converting=false,batch=null,practice=null,readError='',statusTimer;
 const all=()=>[...items].sort((a,b)=>(b.created||0)-(a.created||0)), find=id=>items.find(x=>x.id===id);
 const replace=q=>{const i=items.findIndex(x=>x.id===q.id);if(i<0)items.push(q);else items[i]=q};
 const toast=t=>{const n=$('#notice');n.textContent=t;n.classList.add('show');clearTimeout(statusTimer);statusTimer=setTimeout(()=>n.classList.remove('show'),4200)};
@@ -84,7 +85,7 @@ function chrome(page){
   const group=page==='question'?'library':page==='practice'?'topics':page;
   const menu=(k,i)=>btn(h(labels[k]),'nav','navItem '+(group===k?'active':''),i,idAttr(k)+(group===k?' aria-current="page"':''));
   $('#sidebar').innerHTML='<div class="brand"><div class="brandMark">'+icon('brand',32)+'</div><div><strong>几何手札</strong><small>PROOF ATLAS</small></div></div><nav aria-label="主导航"><div class="navCap">工作空间</div>'+menu('home','home')+menu('library','library')+menu('topics','topics')+menu('review','review')+'<div class="navCap second">文档与工具</div>'+menu('import','upload')+btn('解题服务','settings','navItem','settings')+'</nav><div class="sideFoot"><div class="sideSeal">'+icon('book',19)+'</div><div><b>个人研习空间</b><small>'+(service.hosted?'私有题库':'本机题库')+'</small></div></div>';
-  $('#topbar').innerHTML='<div class="crumb">'+btn('','menu','mobileMenu iconBtn','menu','aria-label="打开导航"')+icon('grid',16)+'<span>我的工作区</span><i>/</i><b>'+labels[page]+'</b></div><div class="headRight">'+btn('搜索题目','searchAll','searchPill','search')+(service.independent?'<button class="accountBtn" data-act="account" aria-label="我的账号"><span id="syncLabel">'+(readError?'同步失败':'我的账号')+'</span>'+icon('person',17)+'</button>':'<span class="avatar" aria-label="个人工作区">'+icon('person',17)+'</span>')+'</div>';
+  $('#topbar').innerHTML='<div class="crumb">'+btn('','menu','mobileMenu iconBtn','menu','aria-label="打开导航"')+icon('grid',16)+'<span>我的工作区</span><i>/</i><b>'+labels[page]+'</b></div><div class="headRight">'+btn('搜索题目','searchAll','searchPill','search')+(service.coins?'<span class="accountBtn coins" title="手札币">'+icon('layers',15)+' '+service.coins.total+'</span>':'')+(service.admin?'<a class="accountBtn" href="/admin">后台管理</a>':'')+(service.independent?'<button class="accountBtn" data-act="account" aria-label="我的账号"><span id="syncLabel">'+(readError?'同步失败':'我的账号')+'</span>'+icon('person',17)+'</button>':'<span class="avatar" aria-label="个人工作区">'+icon('person',17)+'</span>')+'</div>';
 }
 const sectionHead=(title,action='',act='')=>'<div class="sectionHead"><h2>'+h(title)+'</h2>'+(action?btn(action,'go-'+act,'linkBtn','',''):'')+'</div>';
 const pageHead=(title,sub,actions='')=>'<div class="pageHead"><div><h1>'+h(title)+'</h1><p>'+h(sub)+'</p></div>'+actions+'</div>';
@@ -135,7 +136,7 @@ async function showPicture(target){
 }
 function question(id){
  const q=find(id);if(!q)return empty('题目不存在','请返回题库选择一道题。');
- return '<button class="back" data-act="go-library">‹ 返回题库</button><div class="detailTop"><span class="tag">'+h(q.area)+'</span><span>'+h(modelName(q.topic))+'</span>'+metric(q.difficulty)+'</div><h1 class="detailTitle">'+math(q.title)+'</h1><div class="actionBar">'+btn('自测','single','btn primary','book',idAttr(id))+btn('编辑','edit','btn','edit',idAttr(id))+btn('导出','export','btn','download',idAttr(id))+btn(q.review?'已加入复习':'加入复习','bookmark','btn','review',idAttr(id))+(q.fileId||!q.complete?btn(q.complete?'重新生成':'生成解答','solve','btn','spark',idAttr(id)):'')+'</div><section class="paper"><small>题面 · '+h(q.source||'精选例题')+(q.number?' · 第 '+h(q.number)+' 题':'')+'</small><p>'+math(q.statement)+'</p>'+(q.diagram==='ptolemy'?'<div class="paperFig">'+theoremDiagram(true)+'</div>':'')+sourceButtons(q)+'</section>'+(!q.complete?'<p class="callout">'+h(q.issue||'此题的完整解答待补充。')+'</p>':'')+proof(q);
+ return '<button class="back" data-act="go-library">‹ 返回题库</button><div class="detailTop"><span class="tag">'+h(q.area)+'</span><span>'+h(modelName(q.topic))+'</span>'+metric(q.difficulty)+'</div><h1 class="detailTitle">'+math(q.title)+'</h1><div class="actionBar">'+btn('自测','single','btn primary','book',idAttr(id))+btn('编辑','edit','btn','edit',idAttr(id))+btn('导出','export','btn','download',idAttr(id))+btn(q.review?'已加入复习':'加入复习','bookmark','btn','review',idAttr(id))+(q.fileId||!q.complete?btn(q.complete?'重新生成':'生成解答','solve','btn','spark',idAttr(id)):'')+'</div><section class="paper"><small>题面 · '+h(q.source||'精选例题')+(q.number?' · 第 '+h(q.number)+' 题':'')+'</small><p>'+math(q.statement)+'</p>'+(q.diagram==='ptolemy'?'<div class="paperFig">'+theoremDiagram(true)+'</div>':'')+sourceButtons(q)+'</section>'+(!q.complete?'<p class="callout">'+h(q.issue||'此题的完整解答待补充。')+(canModel()&&q.fileId?btn('识别题图补全题面','ocr','linkBtn','eye',idAttr(q.id)):'')+'</p>':'')+proof(q);
 }
 function startPractice(qs){if(!qs.length)return toast('此专题还没有题目。');practice={ids:qs.map(q=>q.id),i:0,revealed:false,mastered:0};nav('practice')}
 function practiceView(){
@@ -145,14 +146,6 @@ function practiceView(){
 }
 function importPage(){
  if(batch)return batchView();
- return pageHead('导入题目','导入试题照片、截图或文档，校对题面后保存到题库。')+
-  '<section class="importPanel"><div class="dropZone" id="drop">'+icon('upload',34)+
-  '<h2>将图片或文档拖到这里</h2><p>支持 JPG、PNG、WebP、PDF 和 Word（.docx），每份最大 25 MB</p>'+
-  '<label class="btn primary filePick">选择图片或文档<input id="file" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp,.pdf,.docx"></label>'+
-  '<p class="pasteHint">也可以直接粘贴截图（Ctrl + V 或 ⌘ + V）</p></div>'+
-  '<label class="checkLine"><input type="checkbox" id="vision" '+(canModel()?'checked':'disabled')+'> 使用模型识别图片、扫描页和公式</label>'+
-  '<p class="muted">'+(canModel()?'开启后，图片或文档页面将发送给解题服务。关闭后可手动录入题面。':'可以保存原图并手动填写题面。自动识别和新题求解需要连接模型。 '+btn('解题服务','settings','linkBtn'))+'</p></section>'+
-  '<div class="importSteps"><div><b>1　读取文件</b><p>提取题面，保留原件。</p></div><div><b>2　校对拆题</b><p>检查小问、公式与图形。</p></div><div><b>3　生成解答</b><p>逐题保存，按专题归档。</p></div></div>';
 }
 function batchView(){
  const b=batch;
@@ -174,8 +167,6 @@ async function solve(q,images){
  const topic=result.topic||topics.find(t=>t.name===result.topicName)?.id||result.topicName||q.topic;
  return save({...q,...result,title:result.title||q.title,topic,issue:result.complete?'':'部分条件或证明待核对，详见解答。'});
 }
-async function startFile(file){if(!file||busy)return;const vision=$('#vision')?.checked&&canModel();busy=true;batch={phase:'reading',file,progress:'正在读取文件…'};render();
- try{const data=await extractFile(file,{onProgress:t=>{batch.progress=t;if($('#progress'))$('#progress').textContent=t},readPage:vision?(text,imgs)=>modelCall('read',text||'转录页面中全部数学题。',imgs):null});batch={...batch,...data,phase:'review',fileId:crypto.randomUUID(),drafts:(data.picture&&!data.sections[0].text?[{number:'1',statement:'',refs:[0]}]:splitSections(data.sections)).map(d=>({...d,id:crypto.randomUUID()}))};}
  catch(e){batch=null;toast(e.message)}finally{busy=false;render()}}
 async function commit(doSolve){
  if(busy||!batch)return;const b=batch;
@@ -230,14 +221,8 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',e=>{
  if(e.target.id==='topicFilter'){filterTopic=e.target.value;currentPage=1;displayResults()}
- if(e.target.id==='file')void startFile(e.target.files[0]);
+ if(e.target.id==='file'){const files=[...e.target.files];e.target.value='';void importFiles(files)}
 });
-document.addEventListener('paste',e=>{
- if(!$('#drop')||busy||$('#modal').open||e.target.closest('input,textarea,[contenteditable]'))return;
- const picture=Array.from(e.clipboardData?.files||[]).find(f=>f.type.startsWith('image/'));
- if(picture){e.preventDefault();void startFile(picture);}
-});
-for(const name of ['dragover','dragleave','drop'])document.addEventListener(name,e=>{const drop=e.target.closest('#drop');if(!drop)return;e.preventDefault();drop.classList.toggle('drag',name==='dragover');if(name==='drop'){if(e.dataTransfer.files.length>1)return toast('每次请选择一张图片或一份文档。');void startFile(e.dataTransfer.files[0]);}});
 document.addEventListener('submit',async e=>{
  if(e.target.id!=='editForm')return;e.preventDefault();const form=e.target,q=find(form.dataset.id),f=new FormData(form);
  const values=Object.fromEntries(['title','area','difficulty','statement','method','answer','pitfall'].map(key=>[key,String(f.get(key)||'').trim()]));
@@ -288,7 +273,25 @@ document.addEventListener('click',async e=>{
     case 'markdown':download(new Blob([markdown(q)],{type:'text/markdown;charset=utf-8'}),q.title+'.md');$('#modal').close();toast('Markdown 已导出。');break;
     case 'solve':{
       if(busy)return;busy=true;b.disabled=true;b.textContent='正在生成解答…';
-      try{await solve(q);render();toast(find(q.id).complete?'分步解答已保存。':'部分证明待核对。');}
+      try{await solve(q);toast(find(q.id).complete?'分步解答已保存。':'部分证明待核对。');}
+      catch(error){
+        const cur=find(q.id);
+        if(cur&&!cur.complete)await save({...cur,issue:'生成解答失败：'+(error.message||'请重试。')}).catch(()=>{});
+        toast(error.message||'生成失败，请重试。');
+      }
+      finally{busy=false;render();}break;
+    }
+    case 'ocr':{
+      if(busy)return;busy=true;b.disabled=true;b.textContent='正在识别题图…';
+      try{
+        const d=await getFile(q,extractFile);if(!d)throw Error('未找到原始文档。');
+        const imgs=(q.refs||[]).flatMap(i=>d.sections[i]?.images||[]);
+        if(!imgs.length)throw Error('没有可识别的题图。');
+        const r=await modelCall('read','逐字转写这些页面上的题目文字，保留题号、小问、公式与附图说明。'+(q.number?'当前题号 '+q.number+'。':''),imgs);
+        const line=(r.text.split(/\n/).find(t=>t.trim())||'').replace(/^[【\[]待核对[】\]]\s*/,'').trim();
+        await save({...q,statement:r.text.trim(),title:(line||q.title).slice(0,34),issue:''});
+        toast('题面已按题图补全，核对后点「生成解答」。');
+      }catch(e){toast(e.message||'识别失败，请重试。')}
       finally{busy=false;render();}break;
     }
     case 'cancelImport':batch=null;render();break;

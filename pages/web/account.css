@@ -1,0 +1,33 @@
+*{box-sizing:border-box}
+body{margin:0;min-height:100dvh;display:grid;place-items:center;background:#eff3f8;color:#192b42;font:1rem/1.6 "PingFang SC","Microsoft YaHei",system-ui,sans-serif;padding:4vw}
+main{width:min(100%,1000px);min-height:620px;background:white;border-radius:20px;display:grid;grid-template-columns:45% 55%;overflow:hidden;box-shadow:0 20px 70px #22395514}
+.plate{display:flex;flex-direction:column;justify-content:space-between;background:#172942;color:white;padding:40px}
+.logo{display:flex;gap:14px;align-items:center;font-weight:650;font-size:1.25rem;letter-spacing:.07em;line-height:1.3}
+.logo small{display:block;font-size:.75rem;color:#b7cdea;letter-spacing:.18em;margin-top:4px}
+svg{width:100%}
+.theorem{text-align:center;color:#b9cee7;font-size:.9rem;letter-spacing:.1em}
+.theorem p{margin:7px 0 0;font:italic 1.24rem Georgia,serif;letter-spacing:0;color:#fffffc}
+.entry{display:grid;align-items:center;padding:48px clamp(32px,6vw,80px)}
+h1{font-size:2rem;margin:0 0 6px}
+p{color:#52657d;margin:0 0 28px}
+input,button{display:block;width:100%;border:1px solid #bdccdc;border-radius:8px;font:inherit;padding:12px 14px;margin:7px 0 18px;color:inherit;background:#fff}
+label{font-weight:550}input{font-weight:400}input::placeholder{color:#697990}
+a{color:#275598;text-underline-offset:4px}
+#forgot{text-align:right;display:block;font-size:.93rem;margin-top:-6px}
+[hidden],#forgot[hidden]{display:none}
+button{border:none;background:#2e5899;color:white;font-weight:650;cursor:pointer;margin-top:20px}
+button:hover{background:#22477f}
+button:disabled{opacity:.6}
+:focus-visible{outline:3px solid #82a5d8;outline-offset:3px}
+#switch{text-align:center;margin:0;font-size:.96rem}
+#message{color:#195d4e;overflow-wrap:anywhere}
+#message:not(:empty){margin-top:16px}
+#message.error{color:#ac3526}
+@media(max-width:740px){
+ body{padding:0;background:white;align-items:start}
+ main{grid-template-columns:1fr;min-height:0;border-radius:0;box-shadow:none}
+ .plate{padding:22px 7vw;position:relative;overflow:hidden}
+ svg{position:absolute;width:160px;right:0;top:-25px}
+ .theorem{display:none}
+ .entry{padding:44px 7vw}
+}
