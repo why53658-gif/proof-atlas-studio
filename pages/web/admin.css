@@ -23,6 +23,11 @@ td.num{font-variant-numeric:tabular-nums}
 .tag{display:inline-block;border-radius:20px;padding:2px 10px;font-size:.78rem;background:#e6effb;color:#27518f}
 .tag.off{background:#f7e3e0;color:#96362a}
 .rowActions{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap}
+.payGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;padding-bottom:8px}
+.paySlot{display:flex;flex-direction:column;gap:10px;border:1px dashed #c4d2e2;border-radius:12px;padding:14px;background:#fbfdff;margin:0;font-weight:600;font-size:.9rem}
+.paySlot img{width:180px;height:180px;object-fit:contain;border-radius:8px;background:#fff}
+.paySlot img:not([src]){display:none}
+.paySlot input{width:100%;font-size:.82rem;margin:0}
 .btn{font:inherit;font-size:.86rem;border:1px solid #c4d2e2;background:#fff;color:#23416b;border-radius:7px;padding:5px 11px;cursor:pointer;white-space:nowrap}
 .btn:hover{background:#f1f6fd}
 .btn.primary{background:#2e5899;border-color:#2e5899;color:#fff}

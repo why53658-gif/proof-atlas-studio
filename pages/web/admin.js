@@ -2,6 +2,7 @@ const ITERATIONS = 400000;
 const encoder = new TextEncoder();
 const $ = id => document.getElementById(id);
 let users = [];
+let orders = [];
 
 function base64url(bytes) {
   let raw = '';
@@ -89,11 +90,67 @@ function renderRows() {
     '</div></td></tr>').join('');
 }
 
+const STATUS = {pending: '待付款', claimed: '待确认', paid: '已到账', cancelled: '已取消'};
+
+function renderOrders() {
+  $('orderRows').innerHTML = orders.length ? orders.map(order => '<tr data-order="' + order.id + '">' +
+    '<td class="mail">' + escapeText(order.email) + '</td>' +
+    '<td>' + escapeText(order.tier) + '</td>' +
+    '<td class="num">¥' + (order.cents / 100).toFixed(2) + '</td>' +
+    '<td class="num">' + order.coins + (order.bonus ? ' +' + order.bonus : '') + '</td>' +
+    '<td><span class="tag' + (order.status === 'cancelled' ? ' off' : '') + '">' + (STATUS[order.status] || order.status) + '</span></td>' +
+    '<td>' + date(order.created) + '</td>' +
+    '<td><div class="rowActions">' + (order.status === 'paid' || order.status === 'cancelled' ? '' :
+      '<button class="btn primary" data-oact="confirm">确认到账</button><button class="btn danger" data-oact="cancel">取消</button>') +
+    '</div></td></tr>').join('') : '<tr><td colspan="7" class="hint">暂无订单。</td></tr>';
+}
+
+async function settle(id, action) {
+  const order = orders.find(item => item.id === id);
+  if (!order) return;
+  if (action === 'confirm' && !confirm('确认收到 ' + order.email + ' 的 ¥' + (order.cents / 100).toFixed(2) + '？确认后 ' + (order.coins + order.bonus) + ' 币立即到账。')) return;
+  await api('orders/' + id + '/' + action, {method: 'POST'});
+  toast(action === 'confirm' ? '已确认到账。' : '订单已取消。');
+  await load();
+}
+
+async function loadQr() {
+  const data = await api('pay/qr?kind=wechat').catch(() => ({qr: ''}));
+  const img = $('qrWechat');
+  if (data.qr) img.src = data.qr; else img.removeAttribute('src');
+}
+
+$('orderRows').addEventListener('click', async event => {
+  const button = event.target.closest('button[data-oact]');
+  if (!button) return;
+  button.disabled = true;
+  try { await settle(button.closest('tr').dataset.order, button.dataset.oact); }
+  catch (error) { toast(error.message || '操作失败。', true); button.disabled = false; }
+});
+
+$('fileWechat').addEventListener('change', event => {
+  const file = event.target.files && event.target.files[0];
+  if (!file) return;
+  if (file.size > 400000) { toast('图片太大，请压到 400 KB 以内。', true); return; }
+  const reader = new FileReader();
+  reader.onload = async () => {
+    try {
+      await api('pay/qr?kind=wechat', {method: 'PUT', body: JSON.stringify({qr: String(reader.result)})});
+      await loadQr();
+      toast('收款码已更新。');
+    } catch (error) { toast(error.message || '上传失败。', true); }
+  };
+  reader.readAsDataURL(file);
+});
+
 async function load() {
-  const [summary, list] = await Promise.all([api('summary'), api('users')]);
+  const [summary, list, orderList] = await Promise.all([api('summary'), api('users'), api('orders')]);
   users = list.users || [];
+  orders = orderList.orders || [];
   renderStats(summary);
   renderRows();
+  renderOrders();
+  await loadQr();
 }
 
 async function coins(id) {

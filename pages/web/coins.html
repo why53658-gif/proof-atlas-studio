@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>手札币 · 几何手札</title>
+  <link rel="icon" href="/favicon.svg">
+  <link rel="stylesheet" href="/coins.css">
+  <script type="module" src="/coins.js"></script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/studio"><img width="34" height="34" src="/favicon.svg" alt=""><div><b>几何手札</b><small>手札币</small></div></a>
+  <div class="who"><span id="who"></span><a class="link" href="/studio">返回题库</a></div>
+</header>
+<main>
+  <section class="card balance">
+    <div>
+      <h1>手札币</h1>
+      <p class="sub">1 元 = 10 币。每次解题按真实 token 成本 × 1.1 折算，最低 1 币；账目可逐笔核对。</p>
+    </div>
+    <div class="num"><b id="total">—</b><span>可用币</span><small id="split"></small></div>
+  </section>
+
+  <section class="card">
+    <div class="panelHead"><h2>充值</h2><span class="tag" id="tierInfo"></span></div>
+    <div class="plans" id="plans"></div>
+    <p class="hint" id="note">用微信扫码付款，金额保留唯一尾数；付完点「我已付款」，管理员核对后自动到账。</p>
+  </section>
+
+  <section class="card" id="orderCard" hidden>
+    <div class="panelHead"><h2>待付款</h2><button class="link" id="closeOrder" type="button">关闭</button></div>
+    <div class="orderGrid">
+      <div class="qrBox">
+        <img id="qr" alt="收款码">
+        <span id="qrEmpty" hidden>管理员还没上传收款码，请稍后再试。</span>
+      </div>
+      <div class="orderInfo">
+        <div class="pay"><span>应付</span><b id="payAmount">—</b></div>
+        <dl>
+          <dt>订单号</dt><dd id="orderId"></dd>
+          <dt>剩余</dt><dd id="countdown"></dd>
+          <dt>状态</dt><dd id="orderState">待付款</dd>
+        </dl>
+        <button class="btn primary" id="claim" type="button">我已付款</button>
+        <p class="hint" id="orderHint">请在付款备注里写上订单尾数，方便对账。</p>
+      </div>
+    </div>
+  </section>
+
+  <p class="foot" id="foot"></p>
+</main>
+<div id="toast" role="status"></div>
+</body>
+</html>

@@ -63,3 +63,22 @@ CREATE TABLE IF NOT EXISTS ledger (
 );
 
 CREATE INDEX IF NOT EXISTS ledger_owner ON ledger(owner);
+
+-- 充值订单：唯一尾数金额用于人工核对，确认到账后写 ledger。
+CREATE TABLE IF NOT EXISTS orders (
+  id TEXT PRIMARY KEY,
+  owner TEXT NOT NULL,
+  tier TEXT NOT NULL,
+  cents INTEGER NOT NULL,
+  coins INTEGER NOT NULL,
+  bonus INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'pending',
+  promo INTEGER NOT NULL DEFAULT 0,
+  created INTEGER NOT NULL,
+  expires INTEGER NOT NULL,
+  claimed_at INTEGER,
+  paid_at INTEGER,
+  operator TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS orders_owner ON orders(owner);
+CREATE INDEX IF NOT EXISTS orders_status ON orders(status);

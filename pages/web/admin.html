@@ -17,6 +17,27 @@
 <main>
   <section class="stats" id="stats" aria-live="polite"></section>
   <section class="panel">
+    <div class="panelHead"><h2>订单</h2></div>
+    <div class="tableWrap">
+      <table>
+        <thead><tr><th>邮箱</th><th>档位</th><th>金额</th><th>币</th><th>状态</th><th>下单时间</th><th><span class="sr">操作</span></th></tr></thead>
+        <tbody id="orderRows"></tbody>
+      </table>
+    </div>
+    <p class="hint">用户点「我已付款」后会显示「待确认」；核对微信到账金额后点「确认到账」，币立刻入账。</p>
+  </section>
+  <section class="panel">
+    <div class="panelHead"><h2>收款码</h2></div>
+    <div class="payGrid">
+      <label class="paySlot">
+        <span>微信收款码</span>
+        <img id="qrWechat" alt="微信收款码">
+        <input type="file" id="fileWechat" accept="image/png,image/jpeg,image/webp">
+      </label>
+    </div>
+    <p class="hint">上传静态收款码截图即可，换码时重新上传立即生效；图片存在 KV 中，只对已登录用户可见。</p>
+  </section>
+  <section class="panel">
     <div class="panelHead"><h2>账号</h2><button class="btn primary" id="openCreate">新建账号</button></div>
     <div class="tableWrap">
       <table>

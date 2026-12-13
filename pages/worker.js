@@ -131,6 +131,15 @@ async function limit(env, scope, max, duration = 900000) {
 // 手札币：1 元 = 10 币；答案按真实 token 成本 × 1.1 折算，最低 1 币。
 const TIERS = {plus: {hour: 20, day: 60}, pro: {hour: 0, day: 60}, ultra: {hour: 0, day: 0}};
 const WHITELIST_DAY = 3;
+// 充值档位：白名单手工加；价格按分存，避免浮点。
+const PAY_PLANS = {
+  plus: {label: 'plus', cents: 200, coins: 20, bonus: 0, days: 30},
+  pro: {label: 'pro', cents: 1000, coins: 105, bonus: 0, days: 30},
+  ultra: {label: 'ultra', cents: 10000, coins: 1100, bonus: 0, days: 30}
+};
+const ULTRA_TOTAL = 10000;
+const ULTRA_PROMO_BONUS = 500;
+const ORDER_TTL = 30 * 60000;
 
 function tierOf(user) {
   const tier = String((user && user.tier) || '');
@@ -252,10 +261,14 @@ async function handleAuth(env, action, data, request) {
 
 const fileId = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 
+function isWhitelisted(env, user) {
+  const users = (env.MODEL_USERS || '').toLowerCase().split(',').map(v => v.trim()).filter(Boolean);
+  return Boolean(user) && users.includes(String(user.email || '').toLowerCase());
+}
+
 function canModel(env, user) {
   if (!env.OPENAI_API_KEY && !env.DEEPSEEK_API_KEY) return false;
-  const users = (env.MODEL_USERS || '').toLowerCase().split(',').map(v => v.trim()).filter(Boolean);
-  return Boolean(user) && users.includes(user.email);
+  return Boolean(user) && (isWhitelisted(env, user) || coinTotal(user) >= 1 || !Number(user.free || 0));
 }
 
 function adminEmails(env) {
@@ -354,6 +367,105 @@ async function adminDeleteUser(env, target, self) {
   return {ok: true};
 }
 
+function planOf(tier) {
+  check(Object.prototype.hasOwnProperty.call(PAY_PLANS, String(tier || '')), 400, '请选择充值档位。');
+  return {tier: String(tier), ...PAY_PLANS[tier]};
+}
+
+function orderOut(row) {
+  return {
+    id: row.id, tier: row.tier, cents: row.cents, coins: row.coins, bonus: row.bonus,
+    status: row.status, created: row.created, expires: row.expires,
+    claimedAt: row.claimed_at || null, paidAt: row.paid_at || null, operator: row.operator || ''
+  };
+}
+
+async function createOrder(env, user, data) {
+  const plan = planOf(data.tier);
+  await limit(env, 'order:' + user.id, 12, 3600000);
+  const now = Date.now();
+  const mine = await env.DB.prepare(`SELECT * FROM orders WHERE owner=? AND tier=? AND status='pending' AND expires>? ORDER BY created DESC LIMIT 1`)
+    .bind(user.id, plan.tier, now).first();
+  if (mine) return {order: orderOut(mine), qr: Boolean(await env.FILES.get('payqr:wechat') || await env.FILES.get('payqr:alipay'))};
+  let cents = plan.cents;
+  for (let step = 1; step <= 99; step++) {
+    const candidate = plan.cents + step;
+    const clash = await env.DB.prepare(`SELECT 1 AS x FROM orders WHERE cents=? AND status IN ('pending','claimed') AND expires>?`)
+      .bind(candidate, now).first();
+    if (!clash) { cents = candidate; break; }
+  }
+  const id = crypto.randomUUID();
+  const expires = now + ORDER_TTL;
+  await env.DB.prepare(`INSERT INTO orders (id,owner,tier,cents,coins,bonus,status,promo,created,expires) VALUES (?,?,?,?,?,?,?,?,?,?)`)
+    .bind(id, user.id, plan.tier, cents, plan.coins, plan.bonus, 'pending', '', now, expires).run();
+  return {order: orderOut({id, tier: plan.tier, cents, coins: plan.coins, bonus: plan.bonus, status: 'pending', created: now, expires})};
+}
+
+async function claimOrder(env, user, id) {
+  const row = await env.DB.prepare('SELECT * FROM orders WHERE id=? AND owner=?').bind(id, user.id).first();
+  check(row, 404, '订单不存在。');
+  if (row.status === 'claimed' || row.status === 'paid') return {order: orderOut(row)};
+  check(row.status === 'pending' && row.expires > Date.now(), 409, '订单已过期，请重新下单。');
+  await env.DB.prepare(`UPDATE orders SET status='claimed', claimed_at=? WHERE id=? AND status='pending'`).bind(Date.now(), id).run();
+  return {order: orderOut({...row, status: 'claimed', claimed_at: Date.now()})};
+}
+
+async function orderStatus(env, user, id) {
+  const row = await env.DB.prepare('SELECT * FROM orders WHERE id=? AND owner=?').bind(id, user.id).first();
+  check(row, 404, '订单不存在。');
+  return {order: orderOut(row), tier: tierOf(user), coins: {paid: Number(user.paid || 0), bonus: Number(user.bonus || 0), total: coinTotal(user)}};
+}
+
+async function adminOrders(env, status) {
+  const allowed = ['pending', 'claimed', 'paid', 'cancelled'];
+  const where = allowed.includes(String(status || '')) ? 'WHERE o.status=?' : '';
+  const sql = `SELECT o.*, u.email FROM orders o JOIN users u ON u.id=o.owner ${where} ORDER BY o.created DESC LIMIT 100`;
+  const statement = where ? env.DB.prepare(sql).bind(status) : env.DB.prepare(sql);
+  const {results} = await statement.all();
+  return (results || []).map(row => ({...orderOut(row), email: row.email}));
+}
+
+async function adminSettleOrder(env, admin, id, action) {
+  const row = await env.DB.prepare('SELECT * FROM orders WHERE id=?').bind(id).first();
+  check(row, 404, '订单不存在。');
+  if (action === 'cancel') {
+    check(row.status !== 'paid', 409, '已到账的订单不能取消。');
+    await env.DB.prepare(`UPDATE orders SET status='cancelled' WHERE id=? AND status<>'paid'`).bind(id).run();
+    return {ok: true, order: orderOut({...row, status: 'cancelled'})};
+  }
+  if (row.status === 'paid') return {ok: true, replay: true, order: orderOut(row)};
+  check(row.status === 'claimed' || (row.status === 'pending' && row.expires > Date.now()), 409, '订单状态不可确认。');
+  const updated = await env.DB.prepare(`UPDATE orders SET status='paid', paid_at=?, operator=? WHERE id=? AND status<>'paid'`)
+    .bind(Date.now(), String(admin.email || ''), id).run();
+  if (updated.meta.changes !== 1) return {ok: true, replay: true};
+  await env.DB.prepare('UPDATE users SET paid=paid+?, bonus=bonus+? WHERE id=?').bind(row.coins, row.bonus, row.owner).run();
+  await writeLedger(env, row.owner, row.coins, row.bonus, 'recharge', id, null, 0);
+  const total = await env.DB.prepare(`SELECT coalesce(sum(cents),0) AS cents FROM orders WHERE owner=? AND status='paid'`).bind(row.owner).first();
+  if (Number(total.cents) >= ULTRA_TOTAL) {
+    const promo = await env.DB.prepare(`SELECT 1 AS x FROM ledger WHERE owner=? AND reason='promo' LIMIT 1`).bind(row.owner).first();
+    if (promo) {
+      await env.DB.prepare(`UPDATE users SET tier='ultra' WHERE id=?`).bind(row.owner).run();
+    } else {
+      await env.DB.prepare(`UPDATE users SET tier='ultra', bonus=bonus+? WHERE id=?`).bind(ULTRA_PROMO_BONUS, row.owner).run();
+      await writeLedger(env, row.owner, 0, ULTRA_PROMO_BONUS, 'promo', id, null, 0);
+    }
+  }
+  return {ok: true, order: orderOut({...row, status: 'paid', paid_at: Date.now(), operator: admin.email})};
+}
+
+async function payQr(env, method, url, data) {
+  const kind = url.searchParams.get('kind') === 'alipay' ? 'alipay' : 'wechat';
+  if (method === 'GET') {
+    const qr = (await env.FILES.get('payqr:' + kind)) || '';
+    return {kind, qr};
+  }
+  check(method === 'PUT', 405, '不支持此方法。');
+  const dataUrl = String((data && data.qr) || '');
+  check(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(dataUrl) && dataUrl.length <= 500000, 400, '请上传 PNG/JPG 格式的收款码图片。');
+  await env.FILES.put('payqr:' + kind, dataUrl);
+  return {ok: true, kind};
+}
+
 async function records(env, owner) {
   const {results} = await env.DB.prepare('SELECT revision,body FROM records WHERE owner=? ORDER BY id').bind(owner).all();
   return results.map(row => ({...JSON.parse(row.body), revision: row.revision}));
@@ -446,7 +558,7 @@ async function solve(env, user, data) {
     Array.isArray(images) && images.length <= 14 && images.every(s => typeof s === 'string' && s.length <= 4000000 &&
       /^data:image\/(png|jpeg|webp);base64,/.test(s)), 400, '模型请求格式不正确。');
   const tier = tierOf(user);
-  const plan = tier ? TIERS[tier] : {hour: 0, day: WHITELIST_DAY};
+  const plan = tier ? TIERS[tier] : isWhitelisted(env, user) ? {hour: 0, day: WHITELIST_DAY} : {hour: 0, day: 0};
   if (plan.hour) await limit(env, 'modelhour:' + user.id, plan.hour, 3600000);
   if (plan.day) await limit(env, 'modelday:' + user.id, plan.day, 86400000);
   await limit(env, 'modelall', setting(env, 'GLOBAL_DAILY_CAP', 5000), 86400000);
@@ -479,7 +591,7 @@ function isAsset(path) {
   if (path === '/atlas' || path.startsWith('/atlas/')) {
     return /^\/atlas\/(?:[\w.-]+\/)*[\w.-]+$/.test(path) && !path.includes('..');
   }
-  return ['/favicon.svg', '/account.js', '/account.css', '/admin.js', '/admin.css', '/robots.txt'].includes(path);
+  return ['/favicon.svg', '/account.js', '/account.css', '/admin.js', '/admin.css', '/coins.js', '/coins.css', '/robots.txt'].includes(path);
 }
 
 async function asset(request, env, path) {
@@ -510,6 +622,30 @@ async function route(request, env) {
   if (path.startsWith('/api/auth/') && method === 'POST') {
     const data = await readJson(request, 4096);
     return handleAuth(env, path.slice(10), data, request);
+  }
+
+  if (path.startsWith('/api/coins/')) {
+    const user = await currentUser(env, request);
+    check(user, 401, '请重新登录。');
+    check(!user.disabled, 403, '账号已停用，请联系站点管理员。');
+    check(request.headers.get('x-atlas-account') === user.id, 401, '账号已切换，请刷新页面。');
+    await limit(env, 'coins:' + user.id, 120, 60000);
+    const rest = path.slice(11);
+    if (rest === 'plans' && method === 'GET') {
+      return json({
+        plans: Object.entries(PAY_PLANS).map(([tier, plan]) => ({tier, cents: plan.cents, coins: plan.coins, bonus: plan.bonus})),
+        coins: {paid: Number(user.paid || 0), bonus: Number(user.bonus || 0), total: coinTotal(user)},
+        tier: tierOf(user), freeAvailable: !Number(user.free || 0),
+        wechat: Boolean(await env.FILES.get('payqr:wechat')), alipay: Boolean(await env.FILES.get('payqr:alipay'))
+      });
+    }
+    if (rest === 'qr' && method === 'GET') return json(await payQr(env, 'GET', url, null));
+    if (rest === 'orders' && method === 'POST') return json(await createOrder(env, user, await readJson(request, 2048)));
+    const one = rest.match(/^orders\/([0-9a-fA-F-]{8,64})$/);
+    if (one && method === 'GET') return json(await orderStatus(env, user, one[1]));
+    const claim = rest.match(/^orders\/([0-9a-fA-F-]{8,64})\/claim$/);
+    if (claim && method === 'POST') return json(await claimOrder(env, user, claim[1]));
+    throw new ApiError(404, '接口不存在。');
   }
 
   if (path.startsWith('/api/atlas/')) {
@@ -567,6 +703,14 @@ async function route(request, env) {
     if (rest === 'summary' && method === 'GET') return json(await adminSummary(env));
     if (rest === 'users' && method === 'GET') return json({users: await adminUsers(env)});
     if (rest === 'users' && method === 'POST') return json(await adminCreateUser(env, await readJson(request, 4096)), 201);
+    if (rest === 'orders' && method === 'GET') return json({orders: await adminOrders(env, url.searchParams.get('status'))});
+    const settle = rest.match(/^orders\/([0-9a-fA-F-]{8,64})\/(confirm|cancel)$/);
+    if (settle && method === 'POST') return json(await adminSettleOrder(env, admin, settle[1], settle[2]));
+    if (rest === 'pay/qr') {
+      if (method === 'GET') return json(await payQr(env, 'GET', url, null));
+      if (method === 'PUT') return json(await payQr(env, 'PUT', url, await readJson(request, 700000)));
+      throw new ApiError(405, '不支持此方法。');
+    }
     const action = rest.match(/^users\/([0-9a-fA-F-]{8,64})\/(state|password|coins)$/);
     if (action && method === 'POST') {
       const data = await readJson(request, 4096);
@@ -585,6 +729,12 @@ async function route(request, env) {
     return asset(request, env, '/studio.html');
   }
   if (path === '/account' || path === '/account.html') return asset(request, env, '/account.html');
+  if (path === '/coins' || path === '/coins.html') {
+    const user = await currentUser(env, request);
+    if (!user) return new Response(null, {status: 303, headers: {Location: '/account'}});
+    check(!user.disabled, 403, '账号已停用。');
+    return asset(request, env, '/coins.html');
+  }
   if (path === '/admin' || path === '/admin.html') {
     const user = await currentUser(env, request);
     if (!user) return new Response(null, {status: 303, headers: {Location: '/account'}});
