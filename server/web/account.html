@@ -31,7 +31,8 @@
       <h1 id="title">登录题库</h1>
       <p id="hint"></p>
       <form method="post" id="form">
-        <label id="emailField">邮箱地址<input type="email" autocomplete="email" maxlength="254" id="email" required placeholder="name@example.com"></label>
+        <label id="emailField"><span id="identifier">邮箱地址</span><input type="email" autocomplete="email" maxlength="254" id="email" required placeholder="name@example.com"></label>
+        <label id="codeField" hidden>一次性恢复码<input id="code" autocomplete="off" maxlength="43" spellcheck="false" disabled></label>
         <label id="passwordField">密码<input type="password" autocomplete="current-password" id="password" maxlength="256" required placeholder="请输入密码"></label>
         <label id="confirmField" hidden>确认密码<input type="password" autocomplete="new-password" id="confirm" maxlength="256" placeholder="请再次输入密码"></label>
         <a id="forgot" href="#forgot">忘记密码？</a>

@@ -12,7 +12,7 @@
 
 | 版本 | 启动命令 | 账号和数据 |
 | --- | --- | --- |
-| [Cloudflare 独立版](cloudflare/README.md) | 在 cloudflare 目录构建并部署 | Workers、D1、私有 R2、邮箱账号和跨设备同步 |
+| [Cloudflare 独立版](cloudflare/README.md) | 在 cloudflare 目录构建并部署 | Workers、D1、跨设备同步和用户名账号，可选 R2 与邮箱注册 |
 | 独立版，本地体验 | `npm run cloud:dev` | 邮箱验证使用本机模拟信箱，数据存入 `.dev-data/` |
 | 独立版，服务器部署 | `docker compose up -d --build` | 邮箱注册、密码登录、找回密码，服务器持久保存私人题库和原件 |
 | 纯前端版 | `node scripts/package-frontend.mjs` | 无账号，数据只保存在当前浏览器的 IndexedDB |

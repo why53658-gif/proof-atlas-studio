@@ -48,6 +48,35 @@ async function complete(env,{purpose,secret,password}){
   return Response.json({ok:true,email:row.email});
 }
 
+// A username never contains @, so it cannot claim an unverified email address.
+const username=/^[a-z0-9_][a-z0-9_-]{2,31}$/;
+async function localAccount(env,ip,name,data,signup){
+  const db=env.DB;
+  check(username.test(name),400,'用户名请用 3 至 32 位英文字母、数字、下划线或短横线，不能以短横线开头。');
+  await limit(db,'local:'+ip,10,3600000);
+  const invalid='用户名或恢复码不正确。';
+  const lookup="SELECT 1 FROM links WHERE email=? AND purpose='recover' AND digest=?";
+  let prior;
+  if(!signup){
+    check(typeof data.code==='string'&&data.code.length===43,400,invalid);
+    prior=await digest(data.code);
+    check(await db.prepare(lookup).bind(name,prior).first(),400,invalid);
+  }
+  const hash=await passwordHash(env.AUTH_SECRET,data.password);
+  const code=token();
+  // Existing triggers remove all prior recovery codes and revoke sessions on
+  // password change. Only the transaction that wrote this salted hash may issue a code.
+  const change=signup?
+    db.prepare('INSERT OR IGNORE INTO users VALUES(?,?,?)').bind(crypto.randomUUID(),name,hash):
+    db.prepare('UPDATE users SET password=? WHERE email=? AND EXISTS ('+lookup+')').bind(hash,name,name,prior);
+  const [,issued]=await db.batch([change,
+    db.prepare("INSERT INTO links SELECT ?,email,'recover',? FROM users WHERE email=? AND password=?")
+      .bind(await digest(code),Number.MAX_SAFE_INTEGER,name,hash)
+  ]);
+  check(issued.meta.changes===1,signup?409:400,signup?'该用户名已被使用。':invalid);
+  return Response.json({ok:true,code});
+}
+
 export async function auth(req,env,ctx,action){
   const db=env.DB;
   const ip=req.headers.get('CF-Connecting-IP')||'local';
@@ -60,8 +89,10 @@ export async function auth(req,env,ctx,action){
   await limit(db,'auth:'+ip,70);
   if(action==='complete')return complete(env,data);
   const email=typeof data.email==='string'?data.email.trim().toLowerCase():'';
-  check(email.length<=254 && /^[a-z0-9_+.%'-]{1,64}@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(email)
-    && !email.includes('..')&&!email.startsWith('.')&&!email.includes('.@'),400,'请输入有效邮箱。');
+  if(action==='signup'||action==='recover')return localAccount(env,ip,email,data,action==='signup');
+  if(action!=='login'||!username.test(email))
+    check(email.length<=254 && /^[a-z0-9_+.%'-]{1,64}@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(email)
+    && !email.includes('..')&&!email.startsWith('.')&&!email.includes('.@'),400,action==='login'?'请输入有效的用户名或邮箱。':'请输入有效邮箱。');
   if(action==='register'||action==='reset'){
     check(env.RESEND_API_KEY&&env.MAIL_FROM,503,'管理员尚未配置邮件服务。');
     await limit(db,'mail-ip:'+ip,20);

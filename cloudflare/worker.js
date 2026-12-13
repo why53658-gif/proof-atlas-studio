@@ -11,7 +11,9 @@ async function handle(req,env,ctx){
   const {pathname:path,origin}=new URL(req.url);
   if(req.method==='GET'&&pages.has(path)){
     const [value,type]=pages.get(path);
-    return new Response(value,{headers:{'Content-Type':type+'; charset=utf-8'}});
+    const content=path==='/account'?value.replace('<html lang="zh-CN">',
+      '<html lang="zh-CN" data-accounts="'+(env.RESEND_API_KEY&&env.MAIL_FROM?'both':'username')+'">'):value;
+    return new Response(content,{headers:{'Content-Type':type+'; charset=utf-8'}});
   }
   if(req.method!=='GET')check(req.headers.get('Origin')===origin,403,'请求来源无效。');
   if(path==='/health')return Response.json({ok:true});

@@ -5,10 +5,35 @@ import {askModel} from '../public/atlas/solver.js';
 const uuid=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 const MB=1024*1024;
 
+// Keep each encoded row below D1's row and parameter limits. Only complete
+// sets are readable. The hash reservation makes partial uploads safe to retry.
+const chunkSize=768*1024;
+async function putChunks(db,owner,id,blob){
+  for(let offset=0;offset<blob.size;offset+=chunkSize){
+    const part=new Uint8Array(await blob.slice(offset,offset+chunkSize).arrayBuffer());
+    await db.prepare('INSERT OR IGNORE INTO file_chunks VALUES(?,?,?,?)')
+      .bind(owner,id,offset/chunkSize,part.toBase64()).run();
+  }
+}
+async function getChunks(db,owner,id){
+  const info=await db.prepare(`SELECT size,(SELECT count(*) FROM file_chunks
+    WHERE owner=? AND id=?) AS parts FROM files WHERE owner=? AND id=?`).bind(owner,id,owner,id).first();
+  if(!info||info.parts!==Math.ceil(info.size/chunkSize))return null;
+  let index=0;
+  return {body:new ReadableStream({
+    async pull(controller){
+      const row=await db.prepare('SELECT data FROM file_chunks WHERE owner=? AND id=? AND part=?')
+        .bind(owner,id,index++).first();
+      controller.enqueue(Uint8Array.fromBase64(row.data));
+      if(index===info.parts)controller.close();
+    }
+  })};
+}
+
 async function storeFile(req,env,owner,id){
   const key=owner+'/'+id;
   if(req.method==='GET'){
-    const object=await env.BUCKET.get(key);
+    const object=(await env.BUCKET?.get(key))||await getChunks(env.DB,owner,id);
     check(object,404,'未找到原件。');
     return new Response(object.body,{headers:{'Content-Type':'application/octet-stream','Content-Disposition':'attachment'}});
   }
@@ -27,7 +52,8 @@ async function storeFile(req,env,owner,id){
   ]);
   check(entry.results.length,413,'原件总容量已达到 250 MB。');
   check(entry.results[0].hash===hash,409,'原件编号已使用，请重新导入。');
-  await env.BUCKET.put(key,content,{sha256:hash});
+  if(env.BUCKET)await env.BUCKET.put(key,content,{sha256:hash});
+  else await putChunks(env.DB,owner,id,content);
   return Response.json({ok:true});
 }
 
