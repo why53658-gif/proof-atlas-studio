@@ -1,6 +1,6 @@
 import {topics,examples} from './examples.js';
 import {icon,disciplineArt,theoremDiagram} from './art.js';
-import {init,persist,saveFile,getFile,modelCall,service,canModel} from './store.js';
+import {init,changes,logout,persist,saveFile,getFile,modelCall,service,canModel} from './store.js';
 import {extractFile,splitSections,exportDocx} from './documents.js';
 import {knownSolution} from './solver.js';
 import {formulaParts} from './formulas.js';
@@ -16,7 +16,56 @@ const replace=q=>{const i=items.findIndex(x=>x.id===q.id);if(i<0)items.push(q);e
 const toast=t=>{const n=$('#notice');n.textContent=t;n.classList.add('show');clearTimeout(statusTimer);statusTimer=setTimeout(()=>n.classList.remove('show'),4200)};
 const nav=(page,id='')=>{const next='#'+page+(id?'/'+encodeURIComponent(id):'');if(location.hash===next)render();else location.hash=next;};
 const route=()=>{const [page,id='']=(location.hash.slice(1)||'home').split('/');try{return [Object.hasOwn(labels,page)?page:'home',decodeURIComponent(id)]}catch{return ['home','']}};
-const save=async q=>{const saved=await persist(q);replace(saved);return saved};
+let saving=0,refreshing=false,checkedAt=0;
+function syncLabel(text){
+  const label=$('#syncLabel');
+  if(label)label.textContent=text;
+}
+const save=async q=>{
+  saving++;
+  syncLabel('保存中');
+  try {
+    const saved=await persist(q);
+    replace(saved);
+    syncLabel('已保存');
+    return saved;
+  } catch(err){
+    syncLabel('保存失败');
+    throw err;
+  } finally {saving--;}
+};
+function canRefresh(){
+  return !busy&&!saving&&route()[0]!=='practice'&&!(batch&&route()[0]==='import')&&!$('#modal').open&&!document.hidden&&
+    !document.activeElement?.matches('input,textarea,select');
+}
+async function refreshCloud(manual=false){
+  if(refreshing || !service.independent)return;
+  if(manual && !canRefresh())return toast('请先完成当前操作，再同步题库。');
+  refreshing=true;
+  try{
+    const revision=readError?-1:items.reduce((sum,q)=>sum+(q.revision||0),0);
+    const updates=await changes(revision);
+    if(!canRefresh())return;
+    let changed=false;
+    const formatted=await Promise.all(updates.map(updateSavedExampleFormatting));
+    if(!canRefresh())return;
+    for(const q of formatted){
+      if((find(q.id)?.revision||0)<q.revision){replace(q);changed=true;}
+    }
+    if(changed||readError){readError='';render();}
+    checkedAt=Date.now();
+    syncLabel('已同步');
+    if(manual)toast(changed?'已载入云端更改。':'题库已是最新。');
+  }catch(err){
+    syncLabel('同步失败');
+    if(manual)toast(err.message);
+  }finally{refreshing=false;}
+}
+function account(){
+  const last=checkedAt?new Date(checkedAt).toLocaleTimeString('zh-CN'):'尚未完成';
+  modal('我的账号','<div class="dialogBody"><p class="accountEmail">'+h(service.account.email)+'</p><p>上次检查云端更新 · '+h(last)+'</p><p>题库、复习记录和原件仅在此账号下可见。原件总容量为 250 MB。</p><div class="dialogActions">'+btn('退出登录','logout')+btn('立即同步','sync','btn primary')+'</div></div>');
+}
+
 function math(value){
   return formulaParts(value).map(part=>{
     if(part.type==='text')return h(part.value.replace(/\\\$/g,'$')).replace(/\r?\n/g,'<br>');
@@ -35,7 +84,7 @@ function chrome(page){
   const group=page==='question'?'library':page==='practice'?'topics':page;
   const menu=(k,i)=>btn(h(labels[k]),'nav','navItem '+(group===k?'active':''),i,idAttr(k)+(group===k?' aria-current="page"':''));
   $('#sidebar').innerHTML='<div class="brand"><div class="brandMark">'+icon('brand',32)+'</div><div><strong>几何手札</strong><small>PROOF ATLAS</small></div></div><nav aria-label="主导航"><div class="navCap">工作空间</div>'+menu('home','home')+menu('library','library')+menu('topics','topics')+menu('review','review')+'<div class="navCap second">文档与工具</div>'+menu('import','upload')+btn('解题服务','settings','navItem','settings')+'</nav><div class="sideFoot"><div class="sideSeal">'+icon('book',19)+'</div><div><b>个人研习空间</b><small>'+(service.hosted?'私有题库':'本机题库')+'</small></div></div>';
-  $('#topbar').innerHTML='<div class="crumb">'+btn('','menu','mobileMenu iconBtn','menu','aria-label="打开导航"')+icon('grid',16)+'<span>我的工作区</span><i>/</i><b>'+labels[page]+'</b></div><div class="headRight">'+btn('搜索题目','searchAll','searchPill','search')+'<span class="avatar" aria-label="个人工作区">'+icon('person',17)+'</span></div>';
+  $('#topbar').innerHTML='<div class="crumb">'+btn('','menu','mobileMenu iconBtn','menu','aria-label="打开导航"')+icon('grid',16)+'<span>我的工作区</span><i>/</i><b>'+labels[page]+'</b></div><div class="headRight">'+btn('搜索题目','searchAll','searchPill','search')+(service.independent?'<button class="accountBtn" data-act="account" aria-label="我的账号"><span id="syncLabel">'+(readError?'同步失败':'我的账号')+'</span>'+icon('person',17)+'</button>':'<span class="avatar" aria-label="个人工作区">'+icon('person',17)+'</span>')+'</div>';
 }
 const sectionHead=(title,action='',act='')=>'<div class="sectionHead"><h2>'+h(title)+'</h2>'+(action?btn(action,'go-'+act,'linkBtn','',''):'')+'</div>';
 const pageHead=(title,sub,actions='')=>'<div class="pageHead"><div><h1>'+h(title)+'</h1><p>'+h(sub)+'</p></div>'+actions+'</div>';
@@ -88,7 +137,7 @@ function batchView(){const b=batch;if(b.phase==='reading'||b.phase==='saving')re
  return pageHead('校对拆题',b.file.name+' · '+b.drafts.length+' 道题')+'<div class="actionBar">'+btn('保存并生成解答','commit','btn primary','spark')+btn('仅保存题目','saveOnly','btn','library')+btn('重新选择文件','cancelImport','linkBtn')+'</div><p class="muted">保留小问在同一题内。需要拆题时，把光标放在下一题开头再点「从光标拆分」。</p><div class="drafts">'+b.drafts.map((d,i)=>'<article><div class="sectionHead"><b>第 '+h(d.number)+' 题</b>'+btn('查看题图','draftImage','linkBtn','eye',idAttr(i))+'</div><textarea class="draftText" data-i="'+i+'" aria-label="第 '+h(d.number)+' 题题面">'+h(d.statement)+'</textarea><div class="actionBar">'+btn('从光标拆分','split','btn tiny','',idAttr(i))+(i?btn('并入上一题','merge','btn tiny','',idAttr(i)):'')+'</div></article>').join('')+'</div>';
 }
 function render(){const [p,id]=route();document.body.classList.remove('showNav');chrome(p);const m=$('#main');m.innerHTML=(readError?'<div class="callout">'+h(readError)+'</div>':'')+(p==='home'?home():p==='library'?library():p==='topics'?topicPage():p==='review'?reviewPage():p==='question'?question(id):p==='practice'?practiceView():importPage());document.title=labels[p]+' · 几何手札';}
-async function imagesFor(q){if(!q.fileId)return [];const d=await getFile(q,extractFile);if(!d)throw Error('本机未找到原始文档。');return (q.refs||[]).flatMap(i=>d.sections[i]?.images||[])}
+async function imagesFor(q){if(!q.fileId)return [];const d=await getFile(q,extractFile);if(!d)throw Error('未找到原始文档。');return (q.refs||[]).flatMap(i=>d.sections[i]?.images||[])}
 function guess(s){if(/三角形|四边形|反演|外接圆|内切圆|∠|直线|平行|垂直/.test(s))return '平面几何';if(/整除|同余|素数|质数|最大公因数/.test(s))return '数论';if(/染色|抽屉|方案|排列|选取/.test(s))return '组合';if(/方程|不等式|函数|多项式|数列/.test(s))return '代数';return '其他'}
 async function solve(q,images){
  let result=knownSolution(q,examples,previousExampleStatement);
@@ -113,7 +162,7 @@ async function commit(doSolve){
 }
 function settings(){
  const server=service.modelConfigured;
- modal('解题服务','<div class="dialogBody"><p class="serviceStatus">'+icon(server?'check':'settings',18)+(server?'站点模型已连接':service.hosted?'等待管理员连接模型':'纯前端版使用本地题库')+'</p><p>扫描识别与新题求解使用同一模型。几何题优先用纯几何，允许用反演。题面或证明存在缺口时会标记为待核对。</p>'+(service.hosted&&!service.authenticated?'<a class="btn primary" target="_top" href="/signin-with-chatgpt?return_to=%2Fstudio.html">登录私有站点</a>':'')+'<div class="dialogActions">'+btn('关闭','close','btn')+'</div></div>');
+ modal('解题服务','<div class="dialogBody"><p class="serviceStatus">'+icon(server?'check':'settings',18)+(server?'站点模型已连接':service.independent?'当前账号未启用模型服务':service.hosted?'等待管理员连接模型':'纯前端版使用本地题库')+'</p><p>扫描识别与新题求解使用同一模型。几何题优先用纯几何，允许用反演。题面或证明存在缺口时会标记为待核对。</p>'+(service.hosted&&!service.authenticated?'<a class="btn primary" target="_top" href="/signin-with-chatgpt?return_to=%2Fstudio.html">登录私有站点</a>':'')+'<div class="dialogActions">'+btn('关闭','close','btn')+'</div></div>');
 }
 function edit(q){
  const areaOptions=[...new Set([...areaList,'其他',q.area])].map(a=>'<option'+(q.area===a?' selected':'')+'>'+h(a)+'</option>').join('');
@@ -173,6 +222,9 @@ document.addEventListener('click',async e=>{
     case 'nav':clearFilters();nav(id);break;
     case 'menu':document.body.classList.toggle('showNav');break;
     case 'close':$('#modal').close();break;
+    case 'account':account();break;
+    case 'logout':b.disabled=true;await logout();break;
+    case 'sync':$('#modal').close();await refreshCloud(true);break;
     case 'settings':settings();break;
     case 'area':clearFilters();filterArea=id;nav('topics');break;
     case 'filter': filterArea=id;filterTopic='';currentPage=1;render();break;
@@ -222,7 +274,25 @@ document.addEventListener('click',async e=>{
  }catch(error){b.disabled=false;toast(error.message||'操作失败，请重试。')}
 });
 window.addEventListener('hashchange',render);
-try{for(const q of await Promise.all((await init()).map(updateSavedExampleFormatting)))replace(q)}catch(e){readError='无法加载已保存的题库。'+(e.message||'请刷新页面。')}
+try {
+  for(const q of await Promise.all((await init()).map(updateSavedExampleFormatting)))replace(q);
+  checkedAt=Date.now();
+} catch(e) {
+  readError='无法加载已保存的题库。'+(e.message||'请刷新页面。');
+}
+if(!service.hosted&&!document.documentElement.hasAttribute('data-standalone')){
+  $('#main').textContent=readError||'请刷新页面。';
+  throw Error('云端服务连接失败');
+}
 render();
+if(service.independent){
+  setInterval(()=>{if(!document.hidden)void refreshCloud()},30000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refreshCloud()});
+  window.addEventListener('pageshow',event=>{if(event.persisted)location.reload()});
+  if('BroadcastChannel' in window){
+    const channel=new BroadcastChannel('atlas-account');
+    channel.onmessage=()=>location.reload();
+  }
+}
 
 

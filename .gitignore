@@ -43,3 +43,10 @@ yarn-error.log*
 
 # OS metadata
 .DS_Store
+
+# Private server storage and development mailbox
+!.env.example
+/data/
+/.dev-data/
+*.sqlite*
+*.db*
